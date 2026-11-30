@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.2 · Ajustes del lector externo · 2026-11-30
+
+- Se mejora la identificación de las tablas y la lectura de fechas y horarios.
+- Se conservan los datos no verificables para revisión.
+
 ## 0.70.1 · Revisión metodológica del lector externo · 2026-11-24
 
 - Se corrige la numeración de la revisión anterior a **0.70.1**, continuando la secuencia de 0.70.0.

@@ -1,3 +1,4 @@
+import {adaptiveExternalTableText} from "./external-adaptive-ocr.js";
 import {extractExternalFields,dateFromExternal,timesFromExternal,DATE_GLOBAL} from "./external-bitacora.js";
 import {detectFourDayTable,tableCellRect,textFromTableCell,makeExternalTableTranscript} from "./external-table-layout.js";
 
@@ -45,10 +46,13 @@ function validTimeCell(value){
    Boolean(timesFromExternal(value).hours);
 }
 /** Lee fecha, actividades, horas y área en el orden real de las cuatro celdas. */
-export async function spatialExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{}}={}){
+export async function spatialExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
  const grid=detectFourDayTable(canvas);
  trace("table.grid",{grid,width:canvas.width,height:canvas.height});
- if(!grid)return null;
+ if(!grid){
+   try{return await adaptiveExternalTableText(worker,canvas,recognized,{onProgress,signal,trace,weeks,students});}
+   catch(error){if(signal?.aborted)throw error;trace("adaptive.error",{message:String(error?.message||error)});return null;}
+ }
  const raw=String(recognized?.data?.text||"");
  const full=extractExternalFields(raw);
  const blocks=recognized?.data?.blocks;

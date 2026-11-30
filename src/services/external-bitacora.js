@@ -99,11 +99,14 @@ function lineField(lines,label){
  return lines.map(x=>String(x).match(reg)?.[1]?.trim()).find(Boolean)||"";
 }
 function getName(lines){
- const found=lineField(lines,"(?:nombre(?: completo)?(?: del (?:alumno|estudiante))?|alumno\\s*\\(a\\)|alumno|estudiante|aprendiz)");
- return found ? found.replace(/\s+(?:grupo|semestre|especialidad)\s*:.*/i,"").slice(0,120):"";
+ const labeled=lines.map(line=>String(line).match(/\bnombre\s*(?:completo\s*)?del\s*(?:alumno|estudiante)\s*[:\-]?\s*(.+)$/i)?.[1]).find(Boolean);
+ const found=labeled||lineField(lines.filter(line=>!/\bnombre\s*de\s*la\s*empresa\b/i.test(line)),"(?:nombre(?: completo)?(?: del (?:alumno|estudiante))?|alumno\\s*\\(a\\)|alumno|estudiante|aprendiz)");
+ if(!found||/^(?:de la empresa|empresa|de empresa)\s*:/i.test(found))return "";
+ return found.replace(/\s+(?:grupo|semestre|especialidad)\s*:.*/i,"").trim().slice(0,120);
 }
 function getCompany(lines){
- return lineField(lines,"(?:nombre\\s+de\\s+la\\s+empresa|empresa|instituci[oó]n receptora|unidad econ[oó]mica|centro de trabajo|raz[oó]n social)").slice(0,160);
+ const labeled=lines.map(line=>String(line).match(/\bnombre\s*de\s*la\s*empresa\s*[:\-]?\s*(.+)$/i)?.[1]).find(Boolean);
+ return (labeled||lineField(lines,"(?:empresa|instituci[oó]n receptora|unidad econ[oó]mica|centro de trabajo|raz[oó]n social)")).trim().slice(0,160);
 }
 /** Solo toma horas de celdas/etiquetas de horario, no de frases sobre actividades. */
 export function timeTextFromExternalSegment(lines){

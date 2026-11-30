@@ -1,4 +1,4 @@
-# Lector de bitácoras externas · v0.70.1
+# Lector de bitácoras externas · v0.70.2
 
 ## Estado de la función
 
