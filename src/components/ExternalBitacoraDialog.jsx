@@ -1,4 +1,4 @@
-import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity} from "../services/external-debug.js";
+import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity,buildExternalDebugReport} from "../services/external-debug.js";
 import {useEffect,useRef,useState} from "react";
 import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,externalKey,
   externalDaysToStatistics,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
@@ -106,10 +106,10 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
        if(!mounted.current)break;
        if(items.length+added>=EXTERNAL_MAX_FILES){setNotice("Se alcanzó el máximo de documentos por lote.");break;}
        const kind=externalFileKind(file);
-       const identity=await fileDebugIdentity(file);
+       const identityTask=fileDebugIdentity(file);
        const trace=[],started=performance.now();
        const record=(stage,details)=>trace.push({stage,elapsedMs:Math.round(performance.now()-started),details});
-       if(!kind){setItems(prev=>[...prev,{key:identity.id,filename:file.name,identity,trace,state:"error",message:"Archivo no compatible"}]);setSelected(items.length+added);added++;errors++;continue;}
+       if(!kind){const identity=await identityTask;setItems(prev=>[...prev,{key:identity.id,filename:file.name,identity,trace,state:"error",message:"Archivo no compatible"}]);setSelected(items.length+added);added++;errors++;continue;}
        const url=URL.createObjectURL(file);urls.current.push(url);
        setProgress("Archivo "+(fileIndex+1)+" de "+picked.length+" · "+file.name);
        try{
@@ -120,6 +120,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
              " · "+file.name+(page?" · página "+page+" de "+pages:"")+
              (row?" · fila "+row+" de "+rows:""))
          });
+         const identity=await identityTask;
          const docs=result.documents?.length?result.documents:[{page:1,text:result.text,method:result.method}];
          for(const doc of docs){
            if(items.length+added>=EXTERNAL_MAX_FILES){
@@ -143,6 +144,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
            if(mounted.current){setItems(prev=>[...prev,current]);setSelected(items.length+added);added++;}
          }
        }catch(e){
+         const identity=await identityTask;
          errors++;
          if(mounted.current){
            setItems(prev=>[...prev,{key:(globalThis.crypto?.randomUUID?.()||"external-error-"+Date.now()+"-"+added),filename:file.name,kind,url,
@@ -211,6 +213,13 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const exportDebug=(documents=items)=>{
    try{downloadExternalDebug(documents,students,weeks);setNotice("Diagnóstico descargado. No se modificó el registro.");return true;}
    catch(e){setError(e?.message||"No se pudo exportar el diagnóstico.");return false;}
+ };
+ const copyDebug=async()=>{
+   try{
+     const report=JSON.stringify(buildExternalDebugReport(items,students,weeks),null,2);
+     await navigator.clipboard.writeText(report);
+     setNotice("Diagnóstico JSON copiado. No se modificó el registro.");
+   }catch{setError("No se pudo copiar el diagnóstico. Usa Descargar diagnóstico JSON.");}
  };
  const remove=()=>{
    if(!item)return;
@@ -405,6 +414,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      </>}
      {items.length>0&&<div className="external-complete">
        <button type="button" className="btn primary" disabled={busy} onClick={()=>exportDebug()}>Descargar diagnóstico JSON</button>
+        <button type="button" className="btn" disabled={busy} onClick={copyDebug}>Copiar diagnóstico JSON</button>
         <button type="button" className="btn" disabled={busy} onClick={()=>{if(exportDebug())onClose();}}>Terminar todo</button>
      </div>}
      {!items.length&&!busy&&<div className="external-empty">Agrega una bitácora para comenzar.</div>}
