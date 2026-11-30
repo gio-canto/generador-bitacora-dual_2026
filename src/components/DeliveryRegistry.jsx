@@ -55,7 +55,6 @@ import {
   reactivateStudent,
   registerDelivery,
   saveManualDelivery,
-  saveExternalDelivery,
   removeDelivery,
   setDeliveryStatus,
   statusFromTimestamp,

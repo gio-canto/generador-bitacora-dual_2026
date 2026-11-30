@@ -15,7 +15,7 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
  const student=students.find(s=>s.id===studentId),week=weeks.find(w=>w.id===weekId);
  const blockers=[],decisions=[];
  if(!student)blockers.push("STUDENT_NOT_IDENTIFIED");
- if(!week){blockers.push("WEEK_NOT_IDENTIFIED");if(item.proposedWeek)decisions.push({action:"CREATE_WEEK",status:"simulated",period:item.proposedWeek});}
+ if(!week){blockers.push("WEEK_NOT_IDENTIFIED");if(item.proposedWeek)decisions.push({action:"CREATE_WEEK",status:"requires_confirmation",period:item.proposedWeek,persisted:false});}
  if(week?.closedAt)blockers.push("WEEK_CLOSED");
  if(week&&days.some((day,i)=>{if(!day.date)return false;const d=new Date(week.startDate+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+i);return !Number.isFinite(+d)||day.date!==d.toISOString().slice(0,10);}))blockers.push("DATE_CONFLICT");
  let statistics=null,metadata=null,simulatedDelivery=null;
@@ -31,7 +31,7 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
  return copy({...common,transcript:item.text,trace:item.trace||[],analysisTrace:item.documentTrace||[],extracted:item.extracted||null,learned:item.learned||null,detected:item.form,student:student?{id:student.id,name:student.name,company:student.company}:null,week:week?{id:week.id,label:week.label,startDate:week.startDate,endDate:week.endDate,closedAt:week.closedAt||null}:null,proposedWeek:item.proposedWeek||null,warnings:item.warnings||[],decisions,statistics,metadata,simulatedDelivery,duplicate});
 }
 export function buildExternalDebugReport(items,students,weeks){
- return {schemaVersion:1,appVersion:VERSION,mode:"debug",dryRun:true,createdAt:new Date().toISOString(),summary:{documents:items.length,ready:items.filter(i=>i.state==="ready").length,errors:items.filter(i=>i.state!=="ready").length,persisted:0},documents:items.map(i=>({automatic:i.automatic||buildExternalDebugDocument(i,students,weeks),reviewed:buildExternalDebugDocument(i,students,weeks)}))};
+ return {schemaVersion:1,appVersion:VERSION,mode:"debug",dryRun:true,createdAt:new Date().toISOString(),summary:{documents:items.length,ready:items.filter(i=>i.state==="ready").length,errors:items.filter(i=>i.state!=="ready").length,persisted:0},documents:items.map(i=>{const automatic=i.automatic||buildExternalDebugDocument(i,students,weeks);const reviewed=buildExternalDebugDocument(i,students,weeks);return {automatic,reviewed:{...reviewed,trace:undefined,analysisTrace:undefined}};})};
 }
 export function downloadExternalDebug(items,students,weeks){
  const report=buildExternalDebugReport(items,students,weeks);

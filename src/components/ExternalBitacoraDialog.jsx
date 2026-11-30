@@ -1,9 +1,9 @@
 import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity} from "../services/external-debug.js";
 import {useEffect,useRef,useState} from "react";
-import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,suggestExternalWeek,suggestExternalWeekPeriod,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,externalKey,
-  externalDaysToStatistics,externalReviewMetadata,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
+import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,externalKey,
+  externalDaysToStatistics,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
 import {readExternalBitacora,createExternalWorker,externalFileKind} from "../services/external-ocr.js";
-import {buildManualStatistics,reasonsForStatus,MANUAL_DAYS} from "../services/manual-statistics.js";
+import {reasonsForStatus,MANUAL_DAYS} from "../services/manual-statistics.js";
 import {eventsForSchool,EVENT_PHASE_LABELS,specialEventByCode} from "../services/special-events.js";
 import {trackExternalPromise} from "../services/rare-notification.jsx";
 import "../external-bitacora.css";
@@ -104,11 +104,12 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      let added=0,errors=0;
      for(const [fileIndex,file] of picked.entries()){
        if(!mounted.current)break;
+       if(items.length+added>=EXTERNAL_MAX_FILES){setNotice("Se alcanzó el máximo de documentos por lote.");break;}
        const kind=externalFileKind(file);
        const identity=await fileDebugIdentity(file);
        const trace=[],started=performance.now();
        const record=(stage,details)=>trace.push({stage,elapsedMs:Math.round(performance.now()-started),details});
-       if(!kind){setItems(prev=>[...prev,{key:identity.id,filename:file.name,identity,trace,state:"error",message:"Archivo no compatible"}]);added++;errors++;continue;}
+       if(!kind){setItems(prev=>[...prev,{key:identity.id,filename:file.name,identity,trace,state:"error",message:"Archivo no compatible"}]);setSelected(items.length+added);added++;errors++;continue;}
        const url=URL.createObjectURL(file);urls.current.push(url);
        setProgress("Archivo "+(fileIndex+1)+" de "+picked.length+" · "+file.name);
        try{
@@ -135,7 +136,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
              filename:result.pages>1?file.name+" · página "+doc.page:file.name,kind,url,identity,trace:trace.slice(),documentTrace,extracted,learned,
              pageNumber:doc.page,pages:1,method:doc.method||result.method,truncated:result.truncated,
              text:doc.text,proposedWeek,observedName:extracted.name,observedCompany:extracted.company,
-             learnAlias:false,form:{name:extracted.name,company:suggestExternalCompany(learned,students,studentId),
+             form:{name:extracted.name,company:suggestExternalCompany(learned,students,studentId),
                studentId,weekId,days:alignExternalDaysToWeek(extracted.days,weeks.find(week=>week.id===weekId))},
              warnings:[...(extracted.warnings||[]),...(doc.warning?[doc.warning]:[])],state:"ready"};
            current.automatic=buildExternalDebugDocument(current,students,weeks);
@@ -213,7 +214,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  };
  const remove=()=>{
    if(!item)return;
-   if(!items.some((other,i)=>i!==selected&&other.url===item.url)){
+   if(item.url&&!items.some((other,i)=>i!==selected&&other.url===item.url)){
      URL.revokeObjectURL(item.url);
      urls.current=urls.current.filter(url=>url!==item.url);
    }
@@ -393,7 +394,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                  })}
                </div>
                <div className="external-save">
-                 {!externalDaysToStatistics(item.form.days)&&!item.saved&&
+                 {!externalDaysToStatistics(item.form.days)&&
                    <p>Faltan datos para calcular las horas.</p>}
                  <button className="btn" type="button" onClick={remove} disabled={busy}>Quitar documento</button>
                  <button className="btn primary" type="button" onClick={()=>exportDebug([item])} disabled={busy}>Descargar diagnóstico del documento</button>

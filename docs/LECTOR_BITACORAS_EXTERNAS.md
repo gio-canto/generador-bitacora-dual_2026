@@ -2,7 +2,7 @@
 
 ## Estado de la función
 
-**En desarrollo.** La ventana indica: «El lector de bitácoras externas sigue en proceso de mejora. Revisa los datos reconocidos antes de registrarlos».
+**En desarrollo.** El lector de bitácoras externas continúa en revisión. Los apartados de registro describen el flujo de las versiones anteriores.
 
 ## Método de reconocimiento revisado
 
