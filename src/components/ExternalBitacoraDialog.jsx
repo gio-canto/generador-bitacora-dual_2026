@@ -114,7 +114,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
        setProgress("Archivo "+(fileIndex+1)+" de "+picked.length+" · "+file.name);
        try{
          const result=await readExternalBitacora(file,{
-           loadPdfJs,getWorker,trace:record,
+           loadPdfJs,getWorker,trace:record,weeks,students,
            onProgress:({stage,page,pages,row,rows})=>mounted.current&&setProgress(
              (stage==="table"?"Leyendo la tabla":stage==="ocr"?"Reconociendo texto":stage==="docx"?"Leyendo Word":"Leyendo PDF")+
              " · "+file.name+(page?" · página "+page+" de "+pages:"")+

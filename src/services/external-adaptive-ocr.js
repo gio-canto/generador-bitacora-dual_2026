@@ -1,0 +1,162 @@
+import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent} from "./external-bitacora.js";
+import {detectAdaptiveExternalGrid,adaptiveCellQuad,adaptiveCellWords,rectifyAdaptiveCell,adaptiveCellHasInk} from "./external-adaptive-grid.js";
+import {makeExternalTableTranscript} from "./external-table-layout.js";
+import {externalTranscriptQuality} from "./external-merge.js";
+export function spatialDate(value){
+ const cleaned=String(value||"").trim().replace(/(?<=\d)[Il|](?=\d)/g,"1").replace(/(?<=\d)[Oo](?=\d)/g,"0").replace(/\s*([/.-])\s*/g,"$1").replace(/noviembrede/gi,"noviembre de");
+ const candidates=[...new Set([...cleaned.matchAll(DATE_GLOBAL)].map(x=>dateFromExternal(x[0])).filter(Boolean))];
+ if(candidates.length===1)return candidates[0];
+ if(candidates.length>1)return "";
+ const compact=cleaned.replace(/\s/g,"").match(/^(\d{2})(\d{2})(20\d{2}|\d{2})$/);
+ if(compact)return dateFromExternal(compact[1]+"/"+compact[2]+"/"+compact[3]);
+ const short=cleaned.match(/^\D*(\d{1,2})[/.-](\d{1,2})\D*$/);
+ if(short&&+short[1]>=1&&+short[1]<=31&&+short[2]>=1&&+short[2]<=12)return short[1]+"/"+short[2];
+ return "";
+}
+const fmt=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const timeToken="\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\s*\\.?\\s*m\\.?)?";
+function variants(raw){
+ const m=String(raw).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])?\s*\.?\s*m?\.?$/i);
+ if(!m)return [];
+ const h=+m[1],min=+(m[2]||0),mer=(m[3]||"").toLowerCase();
+ if(h>23||min>59||(mer&&(h<1||h>12)))return [];
+ if(mer)return [((h%12)+(mer==="p"?12:0))*60+min];
+ if(h>12||h===0)return [h*60+min];
+ return h===12?[min,720+min]:[h*60+min,(h+12)*60+min];
+}
+export function spatialHours(value){
+ const original=String(value||"").trim();
+ if(!original)return "";
+ if(/sin labores|suspensi[oó]n de labores|no hubo labores|d[ií]a inh[aá]bil|inasistencia/i.test(original))return original;
+ const clean=original.replace(/(\d)\.(\d{2})/g,"$1:$2").replace(/[\u2013\u2014]/g,"-").replace(/(\d)\s*([ap])\s*\.?\s*m\.?/gi,"$1$2m");
+ const rx=new RegExp("^("+timeToken+")\\s*(?:-|\\ba\\b|\\bal\\b)\\s*("+timeToken+")$","i");
+ const lines=clean.split(/\n/).map(s=>s.trim()).filter(Boolean);
+ let pairs=lines.map(s=>s.match(rx)).filter(Boolean).map(m=>[m[1],m[2]]);
+ if(pairs.length!==lines.length){
+   if(lines.length===2&&lines.every(s=>new RegExp("^"+timeToken+"$","i").test(s)))pairs=[lines];
+   else return "";
+ }
+ if(!pairs.length||pairs.length>8||pairs.some(p=>p.some(t=>!variants(t).length)))return "";
+ const direct=timesFromExternal(clean);
+ if(direct.hours&&!direct.ambiguous&&pairs.length===direct.blocks.length)return clean;
+ let paths=[[]];
+ for(const [a,b] of pairs){
+   const options=[];for(const start of variants(a))for(const end of variants(b))if(end>start&&end-start<=720)options.push({start,end});
+   paths=paths.flatMap(path=>options.filter(o=>!path.length||o.start>=path.at(-1).end).map(o=>[...path,o]));
+   if(paths.length>128)return "";
+ }
+ paths=paths.filter(p=>p.length&&p.at(-1).end-p[0].start<=720);
+ if(paths.length!==1)return "";
+ return paths[0].map(p=>fmt(p.start)+"-"+fmt(p.end)).join("\n");
+}
+async function cropRead(worker,canvas,quad,kind,trace,signal,stripRules=false){
+ if(signal?.aborted)throw Error("Lectura cancelada.");
+ if(!quad)return "";
+ const crop=rectifyAdaptiveCell(canvas,quad,{scale:kind==="date"?3:2,stripRules});
+ if(!crop)return "";
+ try{
+   await worker.setParameters?.({tessedit_pageseg_mode:kind==="date"?"7":"6",tessedit_char_whitelist:kind==="date"?"0123456789/.-":kind==="hours"?"0123456789aApPmM:.,- /":""});
+   const result=await worker.recognize(crop);
+   const text=String(result?.data?.text||"").trim();
+   trace("adaptive.cell_ocr",{kind,quad,text,confidence:result?.data?.confidence??null});
+   return text;
+ }catch(error){trace("adaptive.cell_error",{kind,message:String(error?.message||error),quad});if(signal?.aborted)throw error;return "";}
+ finally{crop.width=1;crop.height=1;await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}
+}
+function dateChoice(values,weeks){
+ const dates=[...new Set(values.map(spatialDate).filter(Boolean))];
+ const matched=dates.filter(d=>/^\d{4}-/.test(d)&&weeks.some(w=>d>=w.startDate&&d<=w.endDate));
+ if(matched.length===1)return matched[0];
+ const full=dates.filter(d=>/^\d{4}-/.test(d));
+ if(full.length===1)return full[0];
+ return dates.length===1?dates[0]:"";
+}
+function chooseHours(values){
+ const candidates=values.map(spatialHours).filter(Boolean);
+ if(!candidates.length)return "";
+ const groups=new Map();
+ for(const text of candidates){
+   const p=timesFromExternal(text);if(!p.hours||p.ambiguous)continue;
+   const key=[p.start,p.end,p.hours].join("|"),old=groups.get(key);
+   groups.set(key,{text,count:(old?.count||0)+1});
+ }
+ const ranked=[...groups.values()].sort((a,b)=>b.count-a.count);
+ if(ranked.length)return ranked.length===1||ranked[0].count>ranked[1].count?ranked[0].text:"";
+ return candidates.find(t=>/sin labores|suspensi[oó]n|inh[aá]bil|inasistencia/i.test(t))||"";
+}
+function headerFields(texts,students){
+ const candidates=texts.map(t=>extractExternalFields(t));
+ const matched=candidates.map(c=>({c,id:suggestExternalStudent(c,students)})).filter(x=>x.id);
+ const ids=[...new Set(matched.map(x=>x.id))];
+ const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.find(x=>x.name)||{};
+ return {name:selected.name||"",company:selected.company||candidates.find(x=>x.company)?.company||""};
+}
+export async function adaptiveExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
+ const grid=detectAdaptiveExternalGrid(canvas,trace);trace("adaptive.grid",{grid});if(!grid)return null;
+ const passes=recognized?.passes||[recognized],texts=passes.map(p=>p?.data?.text||"");
+ const cell=(c,a,b=a+1)=>adaptiveCellQuad(grid,c,a,b),values=(c,a,b=a+1)=>passes.map(p=>adaptiveCellWords(p?.data?.blocks,cell(c,a,b)));
+ const rows=[],physical=grid.lines.length-1;
+ const read=(c,a,b,kind,strip=false)=>cropRead(worker,canvas,cell(c,a,b),kind,trace,signal,strip);
+ let anchors=[];
+ if(grid.format==="printed"){
+   for(let row=0;row<4;row++){
+     onProgress({stage:"table",row:row+1,rows:4});
+     const found=values(0,row);let date=dateChoice(found,weeks);
+     if(!date||(weeks.length&&!weeks.some(w=>date>=w.startDate&&date<=w.endDate))){
+       const extra=await read(0,row,row+1,"text");date=dateChoice([...found,extra],weeks);
+     }
+     if(date)anchors.push({row,date,end:row+1});else trace("adaptive.date_missing",{row,found});
+   }
+ }else{
+   for(let row=0;row<physical;row++){
+     if(signal?.aborted)throw Error("Lectura cancelada.");
+     const found=values(0,row);let date=dateChoice(found,weeks);
+     if(!date&&adaptiveCellHasInk(canvas,cell(0,row))){
+       onProgress({stage:"table",row:row+1,rows:physical});
+       const extra=await read(0,row,row+1,"date",true);
+       date=dateChoice([...found,extra],weeks);trace("adaptive.date_candidate",{row,found,extra,date});
+     }
+     if(date)anchors.push({row,date});
+   }
+   anchors=anchors.filter((a,i)=>!i||a.date!==anchors[i-1].date);
+   if(anchors.length>4){trace("adaptive.rejected",{reason:"too_many_date_anchors",anchors});return null;}
+   anchors=anchors.map((a,i)=>({...a,end:anchors[i+1]?.row??Math.min(physical,a.row+12)}));
+ }
+ // A partial date without year must be supported by the existing week catalog, not the clock.
+ const allDates=anchors.map(a=>a.date);
+ const supported=weeks.filter(w=>allDates.every(d=>{
+   if(/^\d{4}-/.test(d))return d>=w.startDate&&d<=w.endDate;
+   const [day,month]=d.split("/").map(Number);
+   return Array.from({length:4},(_,i)=>{const t=new Date(w.startDate+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+i);return t;}).some(t=>t.getUTCDate()===day&&t.getUTCMonth()+1===month);
+ }));
+ if(supported.length===1)anchors=anchors.map(a=>({...a,date:/^\d{4}-/.test(a.date)?a.date:dateFromExternal(a.date,Number(supported[0].startDate.slice(0,4)))}));
+ for(const [i,a] of anchors.entries()){
+   onProgress({stage:"table",row:i+1,rows:anchors.length});
+   const timeValues=values(2,a.row,a.end);let time=chooseHours(timeValues);
+   if(grid.format==="ruled"){
+     const pieces=[];
+     for(let r=a.row;r<a.end;r++){
+       if(!adaptiveCellHasInk(canvas,cell(2,r)))continue;
+       const raw=await read(2,r,r+1,"hours",true);if(raw)pieces.push(raw);
+     }
+     if(pieces.length)time=chooseHours([...timeValues,pieces.join("\n")]);
+     if(!time){const whole=await read(2,a.row,a.end,"hours",true);time=chooseHours([...timeValues,whole]);}
+   }else if(!time){const crop=await read(2,a.row,a.end,"hours");time=chooseHours([...timeValues,crop]);}
+   let activity=values(1,a.row,a.end).sort((x,y)=>y.length-x.length)[0]||"";
+   const extra=await read(1,a.row,a.end,"text",grid.format==="ruled");
+   if(extra&&extra.length>=activity.length*.65)activity=extra;
+   rows.push({date:a.date,time,activity});
+   trace("adaptive.jornada",{anchor:a,timeValues,time,activity});
+ }
+ const y=Math.max(0,Math.min(grid.header.y*grid.sy,canvas.height*.55)-5);
+ const headerQuad=[{x:0,y:canvas.height*.08},{x:canvas.width,y:canvas.height*.08},{x:canvas.width,y},{x:0,y}];
+ const header=headerFields(texts,students);
+ if(!header.name||!suggestExternalStudent({name:header.name},students)||!header.company){
+   const headerText=await cropRead(worker,canvas,headerQuad,"text",trace,signal);Object.assign(header,headerFields([headerText,...texts],students));
+ }
+ const structured=makeExternalTableTranscript({...header,rows});
+ const parsed=analyzeExternalDocument(structured,weeks).extracted,baseline=Math.max(0,...texts.map(t=>externalTranscriptQuality(t)));
+ trace("adaptive.selection",{structured,rows,recognized:parsed.recognized,baseline,quality:externalTranscriptQuality(structured)});
+ // Avoid replacing a stronger general reading by a partial grid.
+ return parsed.recognized>=2&&externalTranscriptQuality(structured)>=baseline?structured:null;
+}

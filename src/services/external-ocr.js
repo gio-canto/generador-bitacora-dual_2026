@@ -145,7 +145,7 @@ async function recognizeExternalPhoto(worker,canvas,trace=()=>{}){
    const other=best===first?next:first;
    const merged=mergeExternalPageText(String(best.data?.text||""),String(other.data?.text||""),trace);
    trace("ocr.selection",{selected:best===first?"original":"enhanced",text:merged});
-   return merged&&merged!==best.data?.text?{...best,data:{...best.data,text:merged}}:best;
+   return {...best,passes:[first,next],data:{...best.data,text:merged||best.data?.text||""}};
  }finally{enhanced.width=1;enhanced.height=1;}
 }
 /** PDF.js marca el fin de línea DESPUÉS del fragmento actual, no antes. */
@@ -162,7 +162,7 @@ export function textLinesFromPdf(items){
  }
  return lines.map(x=>x.text).join("\n");
 }
-export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=()=>{},signal,trace=()=>{}}={}){
+export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
  if(!file)throw new Error("Selecciona un archivo.");
  const kind=externalFileKind(file);
  if(!kind)throw new Error("Este tipo de archivo no es compatible. Usa PDF, JPG, PNG o una fotografía.");
@@ -186,9 +186,9 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
    const canvas=await imageToCanvas(file);
    try{
      const recognized=await recognizeExternalPhoto(worker,canvas,trace);
-     const structured=await spatialExternalTableText(worker,canvas,recognized,{onProgress,signal,trace});
-     const pageText=mergeExternalPageText(
-       String(recognized?.data?.text||""),structured||"",trace);
+     const structured=await spatialExternalTableText(worker,canvas,recognized,{onProgress,signal,trace,weeks,students});
+     const pageText=structured||String(recognized?.data?.text||"");
+     trace("page.selection",{method:structured?"spatial":"general",text:pageText});
      chunks.push(pageText);
      documents.push({page:1,text:pageText,method:"ocr"});
      ocrText++;
@@ -225,8 +225,8 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
            const worker=await getWorker();
            onProgress({stage:"ocr",page:i,pages});
            const result=await recognizeExternalPhoto(worker,canvas,pageTrace);
-           const structured=await spatialExternalTableText(worker,canvas,result,{onProgress,signal,trace:pageTrace});
-           const recognizedText=mergeExternalPageText(String(result?.data?.text||""),structured||"",pageTrace);
+           const structured=await spatialExternalTableText(worker,canvas,result,{onProgress,signal,trace:pageTrace,weeks,students});
+           const recognizedText=structured||String(result?.data?.text||"");
            const pageText=mergeExternalPageText(text,recognizedText,pageTrace);
            chunks.push(pageText);
            documents.push({page:i,text:pageText,method:readable?"mixed":"ocr"});
