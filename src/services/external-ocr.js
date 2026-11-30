@@ -127,21 +127,24 @@ export function enhanceExternalPhotoCanvas(canvas){
  context.putImageData(image,0,0);
  return copy;
 }
-async function recognizeExternalPhoto(worker,canvas){
+async function recognizeExternalPhoto(worker,canvas,trace=()=>{}){
  const first=await worker.recognize(canvas,{}, {text:true,blocks:true});
  const fields=extractExternalFields(first?.data?.text||"");
+ trace("ocr.original",{width:canvas.width,height:canvas.height,text:first?.data?.text||"",confidence:first?.data?.confidence??null,blocks:first?.data?.blocks??null,quality:externalOcrQuality(first)});
  const confidence=Number(first?.data?.confidence);
  if(fields.recognized>=3&&fields.name&&!externalTextNeedsOcr(first?.data?.text||"")&&(!Number.isFinite(confidence)||confidence>=55))
-   return first;
+   {trace("ocr.selection",{selected:"original",reason:"quality_threshold"});return first;}
  let enhanced;
  try{enhanced=enhanceExternalPhotoCanvas(canvas);}
- catch{return first;}
- if(!enhanced)return first;
+ catch(error){trace("ocr.enhance_error",{message:String(error?.message||error)});return first;}
+ if(!enhanced){trace("ocr.selection",{selected:"original",reason:"enhancement_unavailable"});return first;}
  try{
    const next=await worker.recognize(enhanced,{}, {text:true,blocks:true});
+   trace("ocr.enhanced",{width:enhanced.width,height:enhanced.height,text:next?.data?.text||"",confidence:next?.data?.confidence??null,blocks:next?.data?.blocks??null,quality:externalOcrQuality(next)});
    const best=externalOcrQuality(next)>externalOcrQuality(first)?next:first;
    const other=best===first?next:first;
-   const merged=mergeExternalPageText(String(best.data?.text||""),String(other.data?.text||""));
+   const merged=mergeExternalPageText(String(best.data?.text||""),String(other.data?.text||""),trace);
+   trace("ocr.selection",{selected:best===first?"original":"enhanced",text:merged});
    return merged&&merged!==best.data?.text?{...best,data:{...best.data,text:merged}}:best;
  }finally{enhanced.width=1;enhanced.height=1;}
 }
@@ -159,7 +162,7 @@ export function textLinesFromPdf(items){
  }
  return lines.map(x=>x.text).join("\n");
 }
-export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=()=>{},signal}={}){
+export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=()=>{},signal,trace=()=>{}}={}){
  if(!file)throw new Error("Selecciona un archivo.");
  const kind=externalFileKind(file);
  if(!kind)throw new Error("Este tipo de archivo no es compatible. Usa PDF, JPG, PNG o una fotografía.");
@@ -173,6 +176,7 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
    const mammoth=await ensureDocxReader();
    onProgress({stage:"docx",page:1,pages:1});
    const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+   trace("docx.text",{page:1,text:result?.value||"",messages:result?.messages||[]});
    chunks.push(String(result?.value||""));
    documents.push({page:1,text:String(result?.value||""),method:"docx-text"});
    method="docx-text";
@@ -181,10 +185,10 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
    onProgress({stage:"ocr",page:1,pages:1});
    const canvas=await imageToCanvas(file);
    try{
-     const recognized=await recognizeExternalPhoto(worker,canvas);
-     const structured=await spatialExternalTableText(worker,canvas,recognized,{onProgress,signal});
+     const recognized=await recognizeExternalPhoto(worker,canvas,trace);
+     const structured=await spatialExternalTableText(worker,canvas,recognized,{onProgress,signal,trace});
      const pageText=mergeExternalPageText(
-       String(recognized?.data?.text||""),structured||"");
+       String(recognized?.data?.text||""),structured||"",trace);
      chunks.push(pageText);
      documents.push({page:1,text:pageText,method:"ocr"});
      ocrText++;
@@ -204,6 +208,8 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
        try{
          const content=await page.getTextContent();
          const text=textLinesFromPdf(content.items);
+         trace("pdf.text",{page:i,text,items:content.items.map(x=>({str:x.str,transform:x.transform,width:x.width,height:x.height,hasEOL:x.hasEOL}))});
+         const pageTrace=(stage,details)=>trace(stage,{page:i,...details});
          const readable=text.replace(/\s/g,"").length>=65;
          if(readable&&!externalTextNeedsOcr(text)){
            chunks.push(text);documents.push({page:i,text,method:"pdf-text"});pdfText++;
@@ -218,14 +224,15 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
            await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
            const worker=await getWorker();
            onProgress({stage:"ocr",page:i,pages});
-           const result=await recognizeExternalPhoto(worker,canvas);
-           const structured=await spatialExternalTableText(worker,canvas,result,{onProgress,signal});
-           const recognizedText=mergeExternalPageText(String(result?.data?.text||""),structured||"");
-           const pageText=mergeExternalPageText(text,recognizedText);
+           const result=await recognizeExternalPhoto(worker,canvas,pageTrace);
+           const structured=await spatialExternalTableText(worker,canvas,result,{onProgress,signal,trace:pageTrace});
+           const recognizedText=mergeExternalPageText(String(result?.data?.text||""),structured||"",pageTrace);
+           const pageText=mergeExternalPageText(text,recognizedText,pageTrace);
            chunks.push(pageText);
            documents.push({page:i,text:pageText,method:readable?"mixed":"ocr"});
            ocrText++;
          }catch(error){
+           pageTrace("ocr.error",{message:String(error?.message||error)});
            if(signal?.aborted||!readable)throw error;
            // El texto incrustado sigue siendo utilizable aunque falle la lectura OCR.
            chunks.push(text);
@@ -239,6 +246,7 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
    method=ocrText&&pdfText?"mixed":pdfText?"pdf-text":"ocr";
  }
  const text=chunks.join("\n\n").slice(0,EXTERNAL_TEXT_LIMIT);
+ trace("file.result",{pages,method,truncated,text,documents});
  if(!text.trim())throw new Error("No se reconoció texto. Prueba una fotografía más nítida o captura la entrega manualmente.");
  return {text,pages,method,truncated,documents};
 }

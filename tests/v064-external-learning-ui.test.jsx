@@ -27,7 +27,7 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.clearAllMocks();});
 
 describe("v0.68 · lector sin controles públicos de entrenamiento",()=>{
- it("ofrece crear la semana y registra sin activar aprendizaje",async()=>{
+ it("propone la semana sin crearla ni registrar",async()=>{
    const onSave=vi.fn(()=>true),onCreateWeek=vi.fn(()=>week.id),onClose=vi.fn();
    const props={students:[student],weeks:[],school:"CBTis No. 134",loadPdfJs:vi.fn(),
      onSave,onCreateWeek,onClose};
@@ -36,18 +36,11 @@ describe("v0.68 · lector sin controles públicos de entrenamiento",()=>{
      target:{files:[new File(["imagen"],"alumno.jpg",{type:"image/jpeg"})]}
    });
    expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
-   expect(screen.getByRole("button",{name:"Crear semana"})).toBeTruthy();
-   fireEvent.click(screen.getByRole("button",{name:"Crear semana"}));
-   expect(screen.getByLabelText("Inicio de la nueva semana externa").value).toBe("2026-11-17");
-   fireEvent.click(screen.getByRole("button",{name:"Crear y seleccionar"}));
-   expect(onCreateWeek).toHaveBeenCalledWith(expect.objectContaining({startDate:"2026-11-17"}));
-   view.rerender(<ExternalBitacoraDialog {...props} weeks={[week]}/>);
-   fireEvent.change(screen.getByLabelText("Alumno del padrón *"),{target:{value:student.id}});
-   expect(screen.queryByLabelText(/Aprender de esta lectura confirmada/)).toBeNull();
-   fireEvent.click(screen.getByRole("button",{name:"Confirmar y registrar"}));
-   await waitFor(()=>expect(onSave).toHaveBeenCalledTimes(1));
-   expect(onSave.mock.calls[0][0]).toMatchObject({studentId:student.id,weekId:week.id});
-   expect(onSave.mock.calls[0][0]).not.toHaveProperty("learnAlias");
+   expect(screen.getByText(/Periodo propuesto: 2026-11-17/)).toBeTruthy();
+   expect(screen.queryByRole("button",{name:"Crear semana"})).toBeNull();
+   expect(screen.queryByRole("button",{name:"Confirmar y registrar"})).toBeNull();
+   expect(onCreateWeek).not.toHaveBeenCalled();
+   expect(onSave).not.toHaveBeenCalled();
  });
  it("no permite entrenar con fotografías desde la interfaz pública",async()=>{
    const onLearn=vi.fn(),onSave=vi.fn(),onCreateWeek=vi.fn(),onClose=vi.fn();

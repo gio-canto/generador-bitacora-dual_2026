@@ -1,9 +1,9 @@
 # Notas de versión
 
-## 0.10.0 · Revisión metodológica del lector externo · 2026-11-24
+## 0.70.1 · Revisión metodológica del lector externo · 2026-11-24
 
-- Se adopta la numeración **0.10.X** para las siguientes versiones; la serie histórica 0.70.X permanece en el registro de cambios.
-- Se incorpora un aviso visible y permanente en la ventana del lector: «Función en desarrollo. El lector de bitácoras externas sigue en proceso de mejora. Revisa los datos reconocidos antes de registrarlos».
+- Se corrige la numeración de la revisión anterior a **0.70.1**, continuando la secuencia de 0.70.0.
+- Se incorpora un aviso visible y permanente en la ventana del lector: «Función en desarrollo. El lector de bitácoras externas sigue en proceso de mejora».
 - Se revisa la identificación de jornadas en dos etapas: primero sin hipótesis de año y después con el año de una semana única detectada o seleccionada.
 - Se recuperan fechas escritas sin año, por ejemplo `17-11` o `17/11`, únicamente cuando coinciden de manera inequívoca con una semana ya registrada. Encabezados como `BITÁCORA SEMANAL-12` también se aceptan.
 - Se aíslan las líneas de horario de las descripciones de actividades para evitar que horas citadas en un relato sean interpretadas como entrada y salida.

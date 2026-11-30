@@ -55,7 +55,6 @@ import {
   reactivateStudent,
   registerDelivery,
   saveManualDelivery,
-  saveExternalDelivery,
   removeDelivery,
   setDeliveryStatus,
   statusFromTimestamp,
@@ -1897,40 +1896,6 @@ export default function DeliveryRegistry({ onClose }) {
     notify("success","Registro manual guardado",state.students.find(student=>student.id===manualTarget.studentId)?.name||"");
     if (weekCaptureQueue.length) advanceWeekCapture(saved);
     else setManualTarget(null);
-  };
-  const commitExternalEntry = ({studentId,weekId,statistics,metadata,learnAlias=false,observedName="",observedCompany=""}) => {
-    const week=state.weeks.find(item=>item.id===weekId);
-    if(!week||!state.students.some(item=>item.id===studentId)){
-      showNotice("warning","Revisa el alumno y la semana.");
-      return false;
-    }
-    try{
-      const updated=saveExternalDelivery(week,studentId,{statistics,metadata});
-      const weeks=state.weeks.map(item=>item.id===weekId?updated:item);
-      const next={...state,weeks};
-      const trained=learnAlias
-        ?learnExternalExample(next,studentId,{name:observedName,company:observedCompany,method:metadata?.method},
-           {company:metadata?.company})
-        :next;
-      commit(trained);
-      setActiveWeekId(weekId);
-      notify("success","Bitácora externa registrada",state.students.find(x=>x.id===studentId)?.name||"");
-      return true;
-    }catch(error){
-      showNotice("error","No se pudo registrar la lectura",error?.message||"Revisa la información.");
-      throw error;
-    }
-  };
-  const createExternalWeek=({startDate,label,dueAt=""})=>{
-    if(!validDualWeekPeriod(startDate,createWeek({startDate}).endDate))return "";
-    const week=createWeek({startDate,label:label||"Semana "+(state.weeks.length+1),
-      dueAt:dueAt?new Date(dueAt).toISOString():""});
-    const existing=state.weeks.find(w=>w.startDate===week.startDate&&w.endDate===week.endDate);
-    if(existing)return existing.id;
-    commit({...state,weeks:[...state.weeks,week]});
-    setActiveWeekId(week.id);
-    notify("success","Semana creada",week.label);
-    return week.id;
   };
   const startDueAtEdit = () => {
     if (!activeWeek) return;
@@ -3948,8 +3913,7 @@ export default function DeliveryRegistry({ onClose }) {
          school={state.context?.school||state.context?.schoolName||""}
          loadPdfJs={ensurePdfJs}
          onClose={()=>setExternalOpen(false)}
-         onSave={commitExternalEntry}
-          onCreateWeek={createExternalWeek}
+         
           learningExamples={state.ocrLearning?.examples||[]}
        />}
        {manualTarget && activeWeek && state.students.some(student=>student.id===manualTarget.studentId) && (

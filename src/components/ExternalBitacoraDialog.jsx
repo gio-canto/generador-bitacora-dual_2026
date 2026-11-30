@@ -1,8 +1,9 @@
+import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity,buildExternalDebugReport} from "../services/external-debug.js";
 import {useEffect,useRef,useState} from "react";
-import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,suggestExternalWeek,suggestExternalWeekPeriod,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,externalKey,
-  externalDaysToStatistics,externalReviewMetadata,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
+import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,externalKey,
+  externalDaysToStatistics,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
 import {readExternalBitacora,createExternalWorker,externalFileKind} from "../services/external-ocr.js";
-import {buildManualStatistics,reasonsForStatus,MANUAL_DAYS} from "../services/manual-statistics.js";
+import {reasonsForStatus,MANUAL_DAYS} from "../services/manual-statistics.js";
 import {eventsForSchool,EVENT_PHASE_LABELS,specialEventByCode} from "../services/special-events.js";
 import {trackExternalPromise} from "../services/rare-notification.jsx";
 import "../external-bitacora.css";
@@ -16,7 +17,7 @@ function duration(start,end){
  const b=Number(end.slice(0,2))*60+Number(end.slice(3));
  return b>a?String((b-a)/60):"";
 }
-export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,onClose,onSave,onCreateWeek,learningExamples=[]}){
+export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,onClose,learningExamples=[]}){
  const [items,setItems]=useState([]);
  const [selected,setSelected]=useState(0);
  const [busy,setBusy]=useState(false);
@@ -25,7 +26,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const [progress,setProgress]=useState("");
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
- const [weekDraft,setWeekDraft]=useState(null);
+
  const workerRef=useRef(null),mounted=useRef(true),urls=useRef([]);
  const onCloseRef=useRef(onClose);onCloseRef.current=onClose;
  const busyRef=useRef(busy);busyRef.current=busy;
@@ -103,42 +104,51 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      let added=0,errors=0;
      for(const [fileIndex,file] of picked.entries()){
        if(!mounted.current)break;
+       if(items.length+added>=EXTERNAL_MAX_FILES){setNotice("Se alcanzó el máximo de documentos por lote.");break;}
        const kind=externalFileKind(file);
-       if(!kind){setError("Archivo no compatible: "+file.name);continue;}
+       const identityTask=fileDebugIdentity(file);
+       const trace=[],started=performance.now();
+       const record=(stage,details)=>trace.push({stage,elapsedMs:Math.round(performance.now()-started),details});
+       if(!kind){const identity=await identityTask;setItems(prev=>[...prev,{key:identity.id,filename:file.name,identity,trace,state:"error",message:"Archivo no compatible"}]);setSelected(items.length+added);added++;errors++;continue;}
        const url=URL.createObjectURL(file);urls.current.push(url);
        setProgress("Archivo "+(fileIndex+1)+" de "+picked.length+" · "+file.name);
        try{
          const result=await readExternalBitacora(file,{
-           loadPdfJs,getWorker,
+           loadPdfJs,getWorker,trace:record,
            onProgress:({stage,page,pages,row,rows})=>mounted.current&&setProgress(
              (stage==="table"?"Leyendo la tabla":stage==="ocr"?"Reconociendo texto":stage==="docx"?"Leyendo Word":"Leyendo PDF")+
              " · "+file.name+(page?" · página "+page+" de "+pages:"")+
              (row?" · fila "+row+" de "+rows:""))
          });
+         const identity=await identityTask;
          const docs=result.documents?.length?result.documents:[{page:1,text:result.text,method:result.method}];
          for(const doc of docs){
            if(items.length+added>=EXTERNAL_MAX_FILES){
              setNotice("Se alcanzó el máximo de "+EXTERNAL_MAX_FILES+" páginas o documentos por lote.");
              break;
            }
-           const analysis=analyzeExternalDocument(doc.text,weeks);
+           const documentTrace=[];
+           const log=(stage,details)=>documentTrace.push({stage,details});
+           const analysis=analyzeExternalDocument(doc.text,weeks,log);
            const {extracted,weekId,proposedWeek}=analysis;
-           const studentId=suggestExternalStudent(extracted,students);
+           const studentId=suggestExternalStudent(extracted,students,log);
            const learned=applyExternalLearning(extracted,learningExamples,studentId);
            const current={key:(globalThis.crypto?.randomUUID?.()||"external-"+Date.now()+"-"+added),
-             filename:result.pages>1?file.name+" · página "+doc.page:file.name,kind,url,
+             filename:result.pages>1?file.name+" · página "+doc.page:file.name,kind,url,identity,trace:trace.slice(),documentTrace,extracted,learned,
              pageNumber:doc.page,pages:1,method:doc.method||result.method,truncated:result.truncated,
              text:doc.text,proposedWeek,observedName:extracted.name,observedCompany:extracted.company,
-             learnAlias:false,form:{name:extracted.name,company:suggestExternalCompany(learned,students,studentId),
+             form:{name:extracted.name,company:suggestExternalCompany(learned,students,studentId),
                studentId,weekId,days:alignExternalDaysToWeek(extracted.days,weeks.find(week=>week.id===weekId))},
              warnings:[...(extracted.warnings||[]),...(doc.warning?[doc.warning]:[])],state:"ready"};
+           current.automatic=buildExternalDebugDocument(current,students,weeks);
            if(mounted.current){setItems(prev=>[...prev,current]);setSelected(items.length+added);added++;}
          }
        }catch(e){
+         const identity=await identityTask;
          errors++;
          if(mounted.current){
            setItems(prev=>[...prev,{key:(globalThis.crypto?.randomUUID?.()||"external-error-"+Date.now()+"-"+added),filename:file.name,kind,url,
-             state:"error",message:e?.message||"No se pudo leer el archivo."}]);
+             identity,trace,state:"error",message:e?.message||"No se pudo leer el archivo."}]);
            setSelected(items.length+added);added++;
          }
        }
@@ -190,18 +200,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      days:alignExternalDaysToWeek(extracted.days,weeks.find(week=>
        week.id===(item.form.weekId||analysis.weekId)))},
      warnings:extracted.warnings});
-   setNotice("El texto fue analizado nuevamente. Revisa los campos antes de guardar.");
- };
- const makeWeek=()=>{
-   if(!weekDraft?.startDate||!onCreateWeek)return;
-   setError("");
-   try{
-     const id=onCreateWeek(weekDraft);
-     if(!id){setError("Introduce una fecha de inicio válida.");return;}
-     updateForm({weekId:id,days:alignExternalDaysToWeek(item.form.days,{startDate:weekDraft.startDate})});
-     setWeekDraft(null);
-     setNotice("Semana creada o recuperada. Revisa las jornadas antes de confirmar.");
-   }catch(error){setError(error?.message||"No se pudo crear la semana.");}
+   setNotice("El texto fue analizado nuevamente. La lectura automática original se conserva.");
  };
  const selectStudent=id=>{
    const found=students.find(student=>student.id===id);
@@ -211,41 +210,20 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
    updateForm({studentId:id,company:fallback?suggestExternalCompany(
      {company:item.observedCompany},students,id):currentCompany});
  };
- const submit=()=>{
-   setError("");setNotice("");
-   if(!item||item.state!=="ready")return;
-   const {studentId,weekId,days,name,company}=item.form;
-   if(!students.some(x=>x.id===studentId)){setError("Selecciona el alumno del padrón.");return;}
-   const week=weeks.find(x=>x.id===weekId);
-   if(!week){setError("Selecciona la semana correspondiente.");return;}
-   if(week.closedAt){setError("La semana está cerrada. Reábrela para registrar la entrega.");return;}
-   const invalidDates=days.some((day,index)=>{
-     if(!day.date)return false;
-     const d=new Date(week.startDate+"T12:00:00Z");
-     d.setUTCDate(d.getUTCDate()+index);
-     return day.date!==d.toISOString().slice(0,10);
-   });
-   if(invalidDates){
-     setError("Una fecha de la bitácora no coincide con el día correspondiente de la semana seleccionada.");
-     return;
-   }
-   const duplicate=Boolean(week.deliveries?.[studentId]);
-   if(duplicate&&!window.confirm("Ya existe un registro de este alumno en esa semana. ¿Deseas reemplazarlo con la lectura externa?"))return;
+ const exportDebug=(documents=items)=>{
+   try{downloadExternalDebug(documents,students,weeks);setNotice("Diagnóstico descargado. No se modificó el registro.");return true;}
+   catch(e){setError(e?.message||"No se pudo exportar el diagnóstico.");return false;}
+ };
+ const copyDebug=async()=>{
    try{
-     const captured=externalDaysToStatistics(days);
-     const statistics=captured?buildManualStatistics(captured):null;
-     const metadata=externalReviewMetadata({...item,name,company},days);
-     const saved=onSave({studentId,weekId,statistics,metadata,replace:duplicate});
-     if(saved===false)return;
-     const next=items.findIndex((x,i)=>i>selected&&x.state==="ready"&&!x.saved);
-     updateItem({saved:true});
-     if(next>=0)setSelected(next);
-     setNotice(statistics?"Bitácora registrada con jornadas y horas.":"Entrega registrada. Las jornadas incompletas se conservaron para revisión, sin inventar horas.");
-   }catch(e){setError(e?.message||"Revisa las jornadas antes de guardar.");}
+     const report=JSON.stringify(buildExternalDebugReport(items,students,weeks),null,2);
+     await navigator.clipboard.writeText(report);
+     setNotice("Diagnóstico JSON copiado. No se modificó el registro.");
+   }catch{setError("No se pudo copiar el diagnóstico. Usa Descargar diagnóstico JSON.");}
  };
  const remove=()=>{
    if(!item)return;
-   if(!items.some((other,i)=>i!==selected&&other.url===item.url)){
+   if(item.url&&!items.some((other,i)=>i!==selected&&other.url===item.url)){
      URL.revokeObjectURL(item.url);
      urls.current=urls.current.filter(url=>url!==item.url);
    }
@@ -263,7 +241,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
        <div><h2>Bitácoras externas</h2></div>
        <button type="button" className="btn external-close" onClick={onClose} disabled={busy} aria-label="Cerrar lector externo">Cerrar</button>
      </header>
-     <p className="external-development-note" role="note"><strong>Función en desarrollo.</strong> El lector de bitácoras externas sigue en proceso de mejora. Revisa los datos reconocidos antes de registrarlos.</p>
+     <p className="external-development-note" role="note"><strong>Función en desarrollo.</strong> El lector de bitácoras externas sigue en proceso de mejora. Modo Debug: analiza y descarga el diagnóstico sin registrar entregas.</p>
      <div className="external-upload">
        <label className="btn primary external-upload-btn" htmlFor="external-files">
          Cargar PDF, Word o fotografías
@@ -287,8 +265,8 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
        <div className="external-queue" role="tablist" aria-label="Documentos cargados">
          {items.map((x,i)=><button key={x.key} role="tab" type="button"
            aria-selected={i===selected} className={"external-queue-item "+(i===selected?"active":"")}
-           onClick={()=>{setSelected(i);setWeekDraft(null);setError("");setNotice("");}}>
-           {x.saved?"Registrado · ":""}{x.filename}{x.state==="error"?" · Error":""}
+           onClick={()=>{setSelected(i);setError("");setNotice("");}}>
+           {x.filename}{x.state==="error"?" · Error":""}
          </button>)}
        </div>
        {item&&<div className="external-review">
@@ -355,26 +333,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                    </button>
                  </div>}
                {!item.form.weekId&&<div className="external-week-create">
-                   <p>Semana no registrada.</p>
-                   {!weekDraft?<button className="btn" type="button" onClick={()=>setWeekDraft({
-                     startDate:item.proposedWeek?.startDate||"",label:"Semana "+(weeks.length+1),dueAt:""
-                   })}>Crear semana</button>:
-                     <div className="external-week-fields">
-                       <label>Inicio del periodo (martes)
-                         <input type="date" aria-label="Inicio de la nueva semana externa"
-                           value={weekDraft.startDate} onChange={e=>setWeekDraft({...weekDraft,startDate:e.target.value})}/>
-                       </label>
-                       <label>Nombre de la semana
-                         <input aria-label="Nombre de la nueva semana externa" value={weekDraft.label}
-                           onChange={e=>setWeekDraft({...weekDraft,label:e.target.value})}/>
-                       </label>
-                       <label>Fecha límite (opcional)
-                         <input type="datetime-local" aria-label="Límite de la nueva semana externa"
-                           value={weekDraft.dueAt} onChange={e=>setWeekDraft({...weekDraft,dueAt:e.target.value})}/>
-                       </label>
-                       <button className="btn primary" type="button" onClick={makeWeek}>Crear y seleccionar</button>
-                       <button className="btn" type="button" onClick={()=>setWeekDraft(null)}>Cancelar</button>
-                     </div>}
+                   <p>Semana no registrada. {item.proposedWeek?("Periodo propuesto: "+item.proposedWeek.startDate+" a "+item.proposedWeek.endDate):"No se pudo proponer un periodo."}</p>
                  </div>}
                <div className="external-days">
                  <h3>Jornadas</h3>
@@ -399,7 +358,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                        {Array.isArray(day.timeBlocks)&&day.timeBlocks.length>1&&
                          <p className="external-time-blocks">
                            Tramos detectados: {day.timeBlocks.map(block=>block.raw).join(" · ")}.
-                           {day.needsReview?" Confirma los horarios y el total antes de registrar.":" Revisa el total calculado."}
+                           {day.needsReview?" Revisa los horarios y el total detectados.":" Revisa el total calculado."}
                          </p>}
                        {["laboral","evento"].includes(day.status)&&<>
                          <label>Entrada <input type="time" aria-label={MANUAL_DAYS[i]+" · entrada externa"}
@@ -444,24 +403,19 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                  })}
                </div>
                <div className="external-save">
-                 {!externalDaysToStatistics(item.form.days)&&!item.saved&&
+                 {!externalDaysToStatistics(item.form.days)&&
                    <p>Faltan datos para calcular las horas.</p>}
                  <button className="btn" type="button" onClick={remove} disabled={busy}>Quitar documento</button>
-                 <button className="btn primary" type="button" onClick={submit} disabled={busy||item.saved}>
-                   {item.saved?"Registrado":"Confirmar y registrar"}
-                 </button>
+                 <button className="btn primary" type="button" onClick={()=>exportDebug([item])} disabled={busy}>Descargar diagnóstico del documento</button>
                </div>
              </>}
          </div>
        </div>}
      </>}
      {items.length>0&&<div className="external-complete">
-       <button type="button" className="btn primary" disabled={busy}
-         onClick={()=>{
-           if(items.some(x=>x.state==="ready"&&!x.saved)&&
-             !window.confirm("Hay bitácoras sin registrar. ¿Quieres terminar de todas formas?"))return;
-           onClose();
-         }}>Terminar todo</button>
+       <button type="button" className="btn primary" disabled={busy} onClick={()=>exportDebug()}>Descargar diagnóstico JSON</button>
+        <button type="button" className="btn" disabled={busy} onClick={copyDebug}>Copiar diagnóstico JSON</button>
+        <button type="button" className="btn" disabled={busy} onClick={()=>{if(exportDebug())onClose();}}>Terminar todo</button>
      </div>}
      {!items.length&&!busy&&<div className="external-empty">Agrega una bitácora para comenzar.</div>}
    </section>

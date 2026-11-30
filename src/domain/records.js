@@ -2,7 +2,7 @@ import { validSpecialEvent } from "../services/special-events.js";
 import { DEFAULTS, INHABIL_JUSTIFICATION } from "../data/defaults.js";
 import {isDifferentSigner} from "./signing.js";
 import { LIMBO_COMPANY } from "../services/delivery-registry.js";
-export const VERSION = "0.10.0";
+export const VERSION = "0.70.1";
 export const RELEASE = "Revisión del lector externo · en desarrollo";
 export const MAX_DAYS = 4;
 export const uid = () => crypto.randomUUID();

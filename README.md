@@ -6,7 +6,7 @@
 
 **Genera, conserva y registra bitácoras de Educación Dual desde el navegador.**
 
-[![Beta](https://img.shields.io/badge/version-0.10.0-0066cc)](CHANGELOG.md)
+[![Beta](https://img.shields.io/badge/version-0.70.1-0066cc)](CHANGELOG.md)
 [![Verificación y Pages](https://github.com/gio-canto/generador-bitacora-dual_2026/actions/workflows/pages.yml/badge.svg)](https://github.com/gio-canto/generador-bitacora-dual_2026/actions/workflows/pages.yml)
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
 [![Node](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)](package.json)
@@ -23,9 +23,9 @@
 
 ---
 
-## v0.10.0 · Revisión del método del lector externo
+## v0.70.1 · Revisión del método del lector externo
 
-A partir de esta actualización se utilizará exclusivamente la serie de versiones `0.10.X`.
+Se restablece la secuencia de versiones `0.70.X`.
 
 El lector de bitácoras externas sigue **en desarrollo** y lo indica visiblemente en su ventana, tanto en computadora como en móvil. Se revisó el reconocimiento en etapas: reconstrucción del texto, aislamiento de horarios de las actividades, detección y validación de fechas, identificación de semana y verificación por jornadas.
 

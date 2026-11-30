@@ -23,6 +23,8 @@ README.md
 
 El proyecto utilizó sufijos como `0.58.2-beta.1` en publicaciones anteriores. Desde la **0.59.0** se utiliza la secuencia `0.59.x` (por ejemplo, `0.59.1`). Mantén el formato de la versión vigente e incrementa el último segmento al publicar una nueva revisión, incluida una actualización documental pública.
 
+La revisión vigente continúa la serie 0.70.x; los segmentos se comparan como enteros, no como decimales.
+
 No reutilices un número ya publicado ni cambies el significado de una versión anterior. La ausencia del sufijo `-beta` no constituye, por sí sola, una declaración de certificación institucional o madurez productiva.
 
 ## Qué debe hacer cada versión
