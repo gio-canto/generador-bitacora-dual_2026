@@ -49,7 +49,10 @@ function validTimeCell(value){
 export async function spatialExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
  const grid=detectFourDayTable(canvas);
  trace("table.grid",{grid,width:canvas.width,height:canvas.height});
- if(!grid)return adaptiveExternalTableText(worker,canvas,recognized,{onProgress,signal,trace,weeks,students});
+ if(!grid){
+   try{return await adaptiveExternalTableText(worker,canvas,recognized,{onProgress,signal,trace,weeks,students});}
+   catch(error){if(signal?.aborted)throw error;trace("adaptive.error",{message:String(error?.message||error)});return null;}
+ }
  const raw=String(recognized?.data?.text||"");
  const full=extractExternalFields(raw);
  const blocks=recognized?.data?.blocks;

@@ -30,8 +30,13 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
  decisions.push({action:"REGISTER_DELIVERY",status:"blocked",reason:"DEBUG_MODE",wouldExecute:!blockers.length&&!duplicate,blockers});
  return copy({...common,transcript:item.text,trace:item.trace||[],analysisTrace:item.documentTrace||[],extracted:item.extracted||null,learned:item.learned||null,detected:item.form,student:student?{id:student.id,name:student.name,company:student.company}:null,week:week?{id:week.id,label:week.label,startDate:week.startDate,endDate:week.endDate,closedAt:week.closedAt||null}:null,proposedWeek:item.proposedWeek||null,warnings:item.warnings||[],decisions,statistics,metadata,simulatedDelivery,duplicate});
 }
+function recognitionSummary(items,students,weeks){
+ const automatic=items.map(i=>i.automatic||buildExternalDebugDocument(i,students,weeks));
+ const days=automatic.flatMap(d=>d.detected?.days||[]);
+ return {detectedDays:days.filter(d=>d.detected).length,datedDays:days.filter(d=>d.date).length,hoursDays:days.filter(d=>Number(d.hours)>0).length,classifiedDays:days.filter(d=>d.status).length,matchedStudents:automatic.filter(d=>d.student).length,matchedWeeks:automatic.filter(d=>d.week).length,spatialTables:automatic.filter(d=>d.trace?.some(t=>(t.stage==="table.grid"||t.stage==="adaptive.grid")&&t.details?.grid)).length};
+}
 export function buildExternalDebugReport(items,students,weeks){
- return {schemaVersion:1,appVersion:VERSION,mode:"debug",dryRun:true,createdAt:new Date().toISOString(),summary:{documents:items.length,ready:items.filter(i=>i.state==="ready").length,errors:items.filter(i=>i.state!=="ready").length,persisted:0},documents:items.map(i=>{const automatic=i.automatic||buildExternalDebugDocument(i,students,weeks);const reviewed=buildExternalDebugDocument(i,students,weeks);return {automatic,reviewed:{...reviewed,trace:undefined,analysisTrace:undefined}};})};
+ return {schemaVersion:1,appVersion:VERSION,mode:"debug",dryRun:true,createdAt:new Date().toISOString(),summary:{documents:items.length,ready:items.filter(i=>i.state==="ready").length,errors:items.filter(i=>i.state!=="ready").length,persisted:0,...recognitionSummary(items,students,weeks)},documents:items.map(i=>{const automatic=i.automatic||buildExternalDebugDocument(i,students,weeks);const reviewed=buildExternalDebugDocument(i,students,weeks);return {automatic,reviewed:{...reviewed,trace:undefined,analysisTrace:undefined}};})};
 }
 export function downloadExternalDebug(items,students,weeks){
  const report=buildExternalDebugReport(items,students,weeks);

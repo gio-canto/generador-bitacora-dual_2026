@@ -1,12 +1,15 @@
-import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent} from "./external-bitacora.js";
+import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent,suggestExternalCompany,externalKey} from "./external-bitacora.js";
 import {detectAdaptiveExternalGrid,adaptiveCellQuad,adaptiveCellWords,rectifyAdaptiveCell,adaptiveCellHasInk} from "./external-adaptive-grid.js";
 import {makeExternalTableTranscript} from "./external-table-layout.js";
 import {externalTranscriptQuality} from "./external-merge.js";
 export function spatialDate(value){
- const cleaned=String(value||"").trim().replace(/(?<=\d)[Il|](?=\d)/g,"1").replace(/(?<=\d)[Oo](?=\d)/g,"0").replace(/\s*([/.-])\s*/g,"$1").replace(/noviembrede/gi,"noviembre de");
+ const cleaned=String(value||"").trim().replace(/(?<=\d)[Il|](?=\d)/g,"1").replace(/(?<=\d)[Oo](?=\d)/g,"0").replace(/\s*([/.-])\s*/g,"$1").replace(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s*de\s*(?=\d)/gi,"$1 de ");
  const candidates=[...new Set([...cleaned.matchAll(DATE_GLOBAL)].map(x=>dateFromExternal(x[0])).filter(Boolean))];
  if(candidates.length===1)return candidates[0];
  if(candidates.length>1)return "";
+ // Date-column OCR often inserts a single stray letter between the printed words.
+ const long=cleaned.match(/\b(\d{1,2})(?:\s+[a-z]\b)?\s+de\s+(?:[a-z]\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+de\s+(\d{2}|20\d{2})\b/i);
+ if(long)return dateFromExternal(long[1]+" de "+long[2]+" de "+long[3]);
  const compact=cleaned.replace(/\s/g,"").match(/^(\d{2})(\d{2})(20\d{2}|\d{2})$/);
  if(compact)return dateFromExternal(compact[1]+"/"+compact[2]+"/"+compact[3]);
  const short=cleaned.match(/^\D*(\d{1,2})[/.-](\d{1,2})\D*$/);
@@ -30,15 +33,25 @@ export function spatialHours(value){
  if(/sin labores|suspensi[oó]n de labores|no hubo labores|d[ií]a inh[aá]bil|inasistencia/i.test(original))return original;
  const clean=original.replace(/(\d)\.(\d{2})/g,"$1:$2").replace(/[\u2013\u2014]/g,"-").replace(/(\d)\s*([ap])\s*\.?\s*m\.?/gi,"$1$2m");
  const rx=new RegExp("^("+timeToken+")\\s*(?:-|\\ba\\b|\\bal\\b)\\s*("+timeToken+")$","i");
- const lines=clean.split(/\n/).map(s=>s.trim()).filter(Boolean);
+ // Ignore surrounding nonnumeric OCR debris only if a complete range is isolated;
+ // never match a substring of an invalid numeric hour.
+ const isolated=new RegExp("(?<!\\d)("+timeToken+")\\s*(?:-|\\ba\\b|\\bal\\b)\\s*("+timeToken+")(?!\\d)","i");
+ const lines=clean.split(/\n/).map(s=>{
+   const line=s.trim();
+   if(rx.test(line))return line;
+   const m=line.match(isolated);
+   if(m&&!/\d/.test(line.slice(0,m.index)+line.slice(m.index+m[0].length)))return m[0].trim();
+   return line.replace(/^[|:;,\s]+|[|:;,\s]+$/g,"");
+ }).filter(s=>s&&/\d/.test(s));
  let pairs=lines.map(s=>s.match(rx)).filter(Boolean).map(m=>[m[1],m[2]]);
  if(pairs.length!==lines.length){
    if(lines.length===2&&lines.every(s=>new RegExp("^"+timeToken+"$","i").test(s)))pairs=[lines];
    else return "";
  }
  if(!pairs.length||pairs.length>8||pairs.some(p=>p.some(t=>!variants(t).length)))return "";
- const direct=timesFromExternal(clean);
- if(direct.hours&&!direct.ambiguous&&pairs.length===direct.blocks.length)return clean;
+ const normalized=lines.join("\n");
+ const direct=timesFromExternal(normalized);
+ if(direct.hours&&!direct.ambiguous&&pairs.length===direct.blocks.length)return normalized;
  let paths=[[]];
  for(const [a,b] of pairs){
    const options=[];for(const start of variants(a))for(const end of variants(b))if(end>start&&end-start<=720)options.push({start,end});
@@ -61,7 +74,7 @@ async function cropRead(worker,canvas,quad,kind,trace,signal,stripRules=false){
    trace("adaptive.cell_ocr",{kind,quad,text,confidence:result?.data?.confidence??null});
    return text;
  }catch(error){trace("adaptive.cell_error",{kind,message:String(error?.message||error),quad});if(signal?.aborted)throw error;return "";}
- finally{crop.width=1;crop.height=1;await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}
+ finally{crop.width=1;crop.height=1;try{await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}catch(error){trace("adaptive.parameter_error",{message:String(error?.message||error)});}}
 }
 function dateChoice(values,weeks){
  const dates=[...new Set(values.map(spatialDate).filter(Boolean))];
@@ -89,7 +102,10 @@ function headerFields(texts,students){
  const matched=candidates.map(c=>({c,id:suggestExternalStudent(c,students)})).filter(x=>x.id);
  const ids=[...new Set(matched.map(x=>x.id))];
  const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.find(x=>x.name)||{};
- return {name:selected.name||"",company:selected.company||candidates.find(x=>x.company)?.company||""};
+ const known=new Set(students.map(s=>externalKey(s.company||"")).filter(Boolean));
+ const companies=candidates.filter(c=>c.company).map(c=>suggestExternalCompany(c,students,ids.length===1?ids[0]:""));
+ const catalog=[...new Set(companies.filter(c=>known.has(externalKey(c))))];
+ return {name:selected.name||"",company:catalog.length===1?catalog[0]:selected.company||candidates.find(x=>x.company)?.company||""};
 }
 export async function adaptiveExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
  const grid=detectAdaptiveExternalGrid(canvas,trace);trace("adaptive.grid",{grid});if(!grid)return null;

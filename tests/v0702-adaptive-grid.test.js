@@ -26,12 +26,16 @@ describe("0.70.2 · geometría adaptativa",()=>{
    expect(spatialDate("martes, 24 de noviembre de 2026")).toBe("2026-11-24");
    expect(spatialDate("24112026")).toBe("2026-11-24");
    expect(spatialDate("24/11")).toBe("24/11");
+   expect(spatialDate("miércoles, 25 de i noviembre de 2026")).toBe("2026-11-25");
+   expect(spatialDate("17 de agostode2026")).toBe("2026-08-17");
  });
  it("recupera horarios impresos y secuencias partidas sin sumar descansos",()=>{
    expect(timesFromExternal(spatialHours("9:00AM-2:30PM")).hours).toBe("5.5");
    expect(timesFromExternal(spatialHours("9:00-10:40\n10:40-12:30\n1:00-2:00")).hours).toBe("4.5");
    expect(timesFromExternal(spatialHours("10 a 3")).hours).toBe("5");
    expect(spatialHours("70:00AM-03:00PM")).toBe("");
+   expect(timesFromExternal(spatialHours("| 10:00AM-03:00PM |")).hours).toBe("5");
+   expect(timesFromExternal(spatialHours("BE 10:00AM-03:00PM |")).hours).toBe("5");
  });
  it("no confunde la empresa con el nombre",()=>{
    const f=extractExternalFields("NOMBRE DE LA EMPRESA: Empresa de prueba");
