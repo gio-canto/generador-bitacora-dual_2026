@@ -26,7 +26,7 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.clearAllMocks();});
 
 describe("v0.63.0 · lector externo adaptado a escritorio y móvil",()=>{
- it("carga PDF, revisa alumno y semana y guarda cuatro jornadas",async()=>{
+ it("carga PDF, revisa alumno y semana y exporta sin registrar",async()=>{
    const onSave=vi.fn(()=>true),onClose=vi.fn();
    render(<ExternalBitacoraDialog students={[student]} weeks={[week]} school="CBTis No. 134"
      loadPdfJs={vi.fn()} onClose={onClose} onSave={onSave}/>);
@@ -37,13 +37,13 @@ describe("v0.63.0 · lector externo adaptado a escritorio y móvil",()=>{
    expect(screen.getByLabelText("Semana del registro *").value).toBe(week.id);
    expect(screen.getByText("Documento original")).toBeTruthy();
    expect(screen.getByLabelText("Martes · entrada externa").value).toBe("09:00");
-   fireEvent.click(screen.getByRole("button",{name:"Confirmar y registrar"}));
-   await waitFor(()=>expect(onSave).toHaveBeenCalledTimes(1));
-   const payload=onSave.mock.calls[0][0];
-   expect(payload.statistics.entries).toHaveLength(4);
-   expect(payload.statistics.entries.every(x=>x.minutes===240)).toBe(true);
-   expect(payload.metadata.filename).toBe("externa.pdf");
-   expect(screen.getByText(/Bitácora registrada con jornadas/)).toBeTruthy();
+   const download=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});
+   fireEvent.click(screen.getByRole("button",{name:"Descargar diagnóstico JSON"}));
+   expect(download).toHaveBeenCalledTimes(1);
+   expect(onSave).not.toHaveBeenCalled();
+   expect(screen.queryByRole("button",{name:"Confirmar y registrar"})).toBeNull();
+   expect(screen.getByText(/Diagnóstico descargado/)).toBeTruthy();
+   download.mockRestore();
  });
  it("ofrece captura fotográfica móvil, carga múltiple y documentos Word",async()=>{
    render(<ExternalBitacoraDialog students={[student]} weeks={[week]} school="CBTis No. 134"

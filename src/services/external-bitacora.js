@@ -147,7 +147,7 @@ export function inferExternalStatus(text,times={hours:""},activity=""){
 }
 function emptyDay(){return {status:"",hours:"",timeBlocks:[],needsReview:false,reasonCode:"0",eventPhase:"no_aplica",eventDiscipline:"No aplica",eventMode:"con",eventResult:"",date:"",start:"",end:"",area:"",activity:"",detected:false};}
 /** Año de contexto: solo cuando lo sustenta una semana identificada; no se deduce del reloj del equipo. */
-export function extractExternalFields(raw,{referenceYear=null}={}){
+export function extractExternalFields(raw,{referenceYear=null,trace}={}){
  const text=String(raw||"").replace(/\r/g,"").slice(0,EXTERNAL_TEXT_LIMIT);
  const lines=text.split(/\n/).map(externalClean).filter(Boolean);
  const days=Array.from({length:4},emptyDay);
@@ -189,11 +189,12 @@ export function extractExternalFields(raw,{referenceYear=null}={}){
  }
  if(current)segments.push(current);
  for(const seg of segments){
-   if(days[seg.index].detected)continue;
+   if(days[seg.index].detected){trace?.("parser.discarded_segment",{reason:"duplicate_day",segment:seg});continue;}
    const all=seg.lines.join("\n");
    const dates=datesIn(all);
    const date=seg.date||dates[0]||"";
-   const times=timesFromExternal(timeTextFromExternalSegment(seg.lines));
+   const timeText=timeTextFromExternalSegment(seg.lines);
+   const times=timesFromExternal(timeText);
    const area=lineField(seg.lines,"(?:[aá]rea|departamento|secci[oó]n)");
    const activity=activityFromChunk(seg.lines);
    const status=inferExternalStatus(all,times,activity);
@@ -204,7 +205,9 @@ export function extractExternalFields(raw,{referenceYear=null}={}){
      hours:nonWorking?"":times.hours,area,activity,
      timeBlocks:times.blocks,needsReview:Boolean(uncertainStatus||(!nonWorking&&times.ambiguous)),
      status,detected:true};
+   trace?.("parser.day",{segment:seg,timeText,times,status,output:days[seg.index]});
  }
+ trace?.("parser.context",{referenceYear,contextYear,candidateYears,explicitDates,uncertainShortDates,segments});
  const recognized=days.filter(day=>day.detected).length;
  const warnings=[];
  if(uncertainShortDates.length)
@@ -260,13 +263,14 @@ function limitedDistance(a,b,limit){
  return previous[b.length];
 }
 /** Compara nombres OCR de forma conservadora: un único candidato separado del segundo. */
-export function suggestExternalStudent(extracted,students=[]){
+export function suggestExternalStudent(extracted,students=[],trace){
  const name=externalKey(extracted?.name);
  const doc=externalKey(extracted?.text||"");
  if(name){
    const known=students.flatMap(student=>
      [student.name,...(student.aliases||[])].map(alias=>({student,key:externalKey(alias)})));
    const exact=known.filter(c=>c.key===name);
+   trace?.("student.exact",{normalizedName:name,matches:exact.map(c=>({id:c.student.id,alias:c.key}))});
    if(exact.length&&new Set(exact.map(c=>c.student.id)).size===1)return exact[0].student.id;
    if(exact.length)return "";
    // Solo una o dos letras OCR alteradas: nunca adivinar entre nombres cercanos.
@@ -285,6 +289,7 @@ export function suggestExternalStudent(extracted,students=[]){
        });
        return {id:student.id,distance:Math.min(...distances)};
      }).sort((a,b)=>a.distance-b.distance);
+     trace?.("student.fuzzy",{limit,ranked});
      if(ranked.length&&ranked[0].distance<=limit&&
        (!ranked[1]||ranked[1].distance-ranked[0].distance>=2))
        return ranked[0].id;
@@ -295,6 +300,7 @@ export function suggestExternalStudent(extracted,students=[]){
  const matches=students.filter(student=>
    [student.name,...(student.aliases||[])].map(externalKey)
      .filter(key=>key.length>=12).some(key=>doc.includes(key)));
+ trace?.("student.document_matches",{ids:matches.map(x=>x.id)});
  return matches.length===1?matches[0].id:"";
 }
 function externalWeekNumber(value){
@@ -340,13 +346,14 @@ export function suggestExternalWeek(extracted,weeks=[]){
  return matched.length===1?matched[0].id:"";
 }
 /** Una misma lectura se evalúa primero sin hipótesis y después con el año de una semana única. */
-export function analyzeExternalDocument(raw,weeks=[]){
- const preliminary=extractExternalFields(raw);
+export function analyzeExternalDocument(raw,weeks=[],trace){
+ const preliminary=extractExternalFields(raw,{trace});
  const suggestedWeek=suggestExternalWeek(preliminary,weeks);
  const week=weeks.find(candidate=>candidate.id===suggestedWeek);
  const year=week?Number(week.startDate.slice(0,4)):null;
- const extracted=year?extractExternalFields(raw,{referenceYear:year}):preliminary;
+ const extracted=year?extractExternalFields(raw,{referenceYear:year,trace}):preliminary;
  const verified=suggestExternalWeek(extracted,weeks);
+ trace?.("week.selection",{dates:extracted.dates,suggestedWeek,verified,year,candidates:weeks.filter(w=>w.id===suggestedWeek||w.id===verified||extracted.dates.some(d=>d>=w.startDate&&d<=w.endDate)).map(w=>({id:w.id,label:w.label,startDate:w.startDate,endDate:w.endDate}))});
  return {extracted,weekId:verified||(!extracted.dates.length?suggestedWeek:""),
    proposedWeek:suggestExternalWeekPeriod(extracted)};
 }

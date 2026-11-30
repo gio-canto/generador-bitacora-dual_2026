@@ -26,7 +26,12 @@ export function externalTextNeedsOcr(text){
    !nonWork.has(day.status)&&(!day.hours||day.needsReview));
 }
 /** Combina campos de la misma página, nunca de semanas diferentes. */
-export function mergeExternalPageText(primary,secondary){
+export function mergeExternalPageText(primary,secondary,trace){
+ const output=mergeExternalPageTextCore(primary,secondary);
+ if(trace)trace("merge",{primary,secondary,output,primaryQuality:externalTranscriptQuality(primary),secondaryQuality:externalTranscriptQuality(secondary),outputQuality:externalTranscriptQuality(output)});
+ return output;
+}
+function mergeExternalPageTextCore(primary,secondary){
  const base=String(primary||"").trim(),additional=String(secondary||"").trim();
  if(!base)return additional;
  if(!additional)return base;

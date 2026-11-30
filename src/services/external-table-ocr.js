@@ -18,7 +18,7 @@ function parsedDate(text){
  const dates=[...source.matchAll(DATE_GLOBAL)].map(match=>dateFromExternal(match[0])).filter(Boolean);
  return dates.length===1?dates[0]:"";
 }
-async function readCell(worker,canvas,rect,kind){
+async function readCell(worker,canvas,rect,kind,trace=()=>{}){
  const crop=canvasCrop(canvas,rect);
  if(!crop)return "";
  let configured=false;
@@ -31,6 +31,7 @@ async function readCell(worker,canvas,rect,kind){
      configured=true;
    }
    const result=await worker.recognize(crop);
+   trace("table.cell_ocr",{kind,rect,text:result?.data?.text||"",confidence:result?.data?.confidence??null});
    return String(result?.data?.text||"").trim();
  }finally{
    crop.width=1;crop.height=1;
@@ -44,8 +45,9 @@ function validTimeCell(value){
    Boolean(timesFromExternal(value).hours);
 }
 /** Lee fecha, actividades, horas y área en el orden real de las cuatro celdas. */
-export async function spatialExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal}={}){
+export async function spatialExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{}}={}){
  const grid=detectFourDayTable(canvas);
+ trace("table.grid",{grid,width:canvas.width,height:canvas.height});
  if(!grid)return null;
  const raw=String(recognized?.data?.text||"");
  const full=extractExternalFields(raw);
@@ -58,29 +60,33 @@ export async function spatialExternalTableText(worker,canvas,recognized,{onProgr
    let time=textFromTableCell(blocks,grid,2,row);
    const activity=textFromTableCell(blocks,grid,1,row);
    const area=textFromTableCell(blocks,grid,3,row);
+   const original={date,time,activity,area};
+   const cellTrace=(stage,details)=>trace(stage,{row,...details});
    if(!parsedDate(date)){
      try{
-       const corrected=await readCell(worker,canvas,tableCellRect(grid,0,row),"date");
+       const corrected=await readCell(worker,canvas,tableCellRect(grid,0,row),"date",cellTrace);
        if(parsedDate(corrected))date=corrected;
-     }catch(error){if(signal?.aborted)throw error;}
+     }catch(error){cellTrace("table.cell_error",{message:String(error?.message||error)});if(signal?.aborted)throw error;}
    }
    if(!validTimeCell(time)){
      try{
-       const corrected=await readCell(worker,canvas,tableCellRect(grid,2,row),"hours");
+       const corrected=await readCell(worker,canvas,tableCellRect(grid,2,row),"hours",cellTrace);
        if(validTimeCell(corrected)||timesFromExternal(corrected).start)time=corrected;
-     }catch(error){if(signal?.aborted)throw error;}
+     }catch(error){cellTrace("table.cell_error",{message:String(error?.message||error)});if(signal?.aborted)throw error;}
    }
    rows.push({date:parsedDate(date),time,activity,area});
+   cellTrace("table.row",{original,selected:{date,time,activity,area},parsed:rows.at(-1),cells:[0,1,2,3].map(c=>tableCellRect(grid,c,row))});
  }
- if(rows.filter(r=>r.date).length<3)return null;
+ if(rows.filter(r=>r.date).length<3){trace("table.rejected",{reason:"insufficient_dates",rows});return null;}
  const structured=makeExternalTableTranscript({
    name:full.name,company:full.company,
    weekLabel:(raw.match(/\bsemana\s+\d{1,2}\b/i)||[])[0]||"",
    rows,
  });
  const parsed=extractExternalFields(structured);
- if(parsed.recognized<3)return null;
+ if(parsed.recognized<3){trace("table.rejected",{reason:"insufficient_days",structured});return null;}
  const oldHours=full.days.filter(d=>d.hours).length;
  const newHours=parsed.days.filter(d=>d.hours).length;
+ trace("table.selection",{structured,oldHours,newHours,accepted:newHours>=oldHours});
  return newHours>=oldHours?structured:null;
 }

@@ -33,7 +33,7 @@ beforeEach(()=>vi.stubGlobal("URL",Object.assign(URL,{
 })));
 afterEach(()=>{cleanup();vi.clearAllMocks();vi.unstubAllGlobals()});
 
-describe("0.10.0 · auditoría de la metodología",()=>{
+describe("0.70.1 · auditoría de la metodología",()=>{
  it("conserva expectativas de los 20 casos anonimizados de los dos lotes",()=>{
    expect(lote01.samples.length+lote02.samples.length).toBe(20);
    for(const sample of [...lote01.samples,...lote02.samples]){
@@ -77,7 +77,7 @@ describe("0.10.0 · auditoría de la metodología",()=>{
    expect(parsed.days[0].timeBlocks).toHaveLength(2);
  });
 });
-describe("0.10.0 · interfaz del lector externo",()=>{
+describe("0.70.1 · interfaz del lector externo",()=>{
  it("presenta advertencia de desarrollo y recupera la semana con fechas abreviadas",async()=>{
    readExternalBitacora.mockResolvedValueOnce({text:withoutYear,pages:1,method:"ocr"});
    render(<ExternalBitacoraDialog students={students} weeks={weeks} school="CBTIS 134"
