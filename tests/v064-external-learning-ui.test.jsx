@@ -35,7 +35,11 @@ describe("v0.68 · lector sin controles públicos de entrenamiento",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["imagen"],"alumno.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    expect(screen.getByText(/Periodo propuesto: 2026-11-17/)).toBeTruthy();
    expect(screen.queryByRole("button",{name:"Crear semana"})).toBeNull();
    expect(screen.queryByRole("button",{name:"Confirmar y registrar"})).toBeNull();
@@ -50,7 +54,11 @@ describe("v0.68 · lector sin controles públicos de entrenamiento",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["imagen"],"evidencia-historica.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    expect(screen.queryByRole("button",{name:"Guardar ejemplo sin registrar entrega"})).toBeNull();
    expect(screen.queryByText(/Aprender de esta lectura/)).toBeNull();
    expect(onLearn).not.toHaveBeenCalled();

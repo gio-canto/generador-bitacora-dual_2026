@@ -1,3 +1,5 @@
+import ExternalOriginalViewer from "./ExternalOriginalViewer.jsx";
+import {reviewSteps,reviewIssues,reviewHours} from "../services/external-guided-review.js";
 import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity,buildExternalDebugReport} from "../services/external-debug.js";
 import {useEffect,useRef,useState} from "react";
 import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,resolveExternalCompany,externalKey,
@@ -30,11 +32,17 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const workerRef=useRef(null),mounted=useRef(true),urls=useRef([]);
  const onCloseRef=useRef(onClose);onCloseRef.current=onClose;
  const busyRef=useRef(busy);busyRef.current=busy;
- const fileRef=useRef(null),photoRef=useRef(null),scrollRef=useRef(null);
+ const fileRef=useRef(null),photoRef=useRef(null),scrollRef=useRef(null),originalRef=useRef(null),dataRef=useRef(null);
  const item=items[selected]||null;
  const events=eventsForSchool(school);
  const companyOptions=externalCompanyOptions(students);
  const selectedWeek=weeks.find(week=>week.id===item?.form?.weekId);
+ const step=item?.reviewStep||0;
+ const issues=item?.state==="ready"?reviewIssues(item.form,selectedWeek,item):[];
+ const initial=item?.automatic?.detected||item?.form;
+ const priority=item?.state==="ready"?[...reviewIssues(initial,weeks.find(w=>w.id===initial.weekId),item),...issues]:[];
+ const showGroup=group=>step===2||priority.some(x=>x.group===group);
+ const showDay=index=>step===2||priority.some(x=>x.group==="day"&&x.day===index);
  const dateConflict=Boolean(item?.state==="ready"&&selectedWeek&&item.form.days.some((day,index)=>{
    if(!day.date)return false;
    const expected=new Date(selectedWeek.startDate+"T12:00:00Z");
@@ -156,6 +164,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
          }
        }
      }
+     if(added&&mounted.current)setSelected(items.length);
      return {errors};
    };
    try{
@@ -164,8 +173,16 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      else await task;
    }finally{busyRef.current=false;if(mounted.current){setBusy(false);setProgress("");}}
  };
- const updateItem=patch=>setItems(current=>current.map((x,i)=>i===selected?{...x,...patch}:x));
+ const updateItem=patch=>setItems(current=>current.map((x,i)=>i===selected?{...x,...patch,reviewConfirmedAt:null,reviewRemaining:[]}:x));
  const updateForm=patch=>updateItem({form:{...item.form,...patch}});
+ const goStep=reviewStep=>{setItems(current=>current.map((x,i)=>i===selected?{...x,reviewStep}:x));if(!desktop)dataRef.current?.scrollIntoView?.({block:"start",behavior:"instant"});};
+ const confirmReview=()=>{
+   setItems(current=>current.map((x,i)=>i===selected?{...x,reviewConfirmedAt:new Date().toISOString(),reviewRemaining:issues}:x));
+   const next=items.findIndex((x,i)=>i>selected&&x.state==="ready"&&!x.reviewConfirmedAt);
+   const first=items.findIndex((x,i)=>i<selected&&x.state==="ready"&&!x.reviewConfirmedAt);
+   if(next>=0||first>=0)setSelected(next>=0?next:first);
+   else setNotice("Revisión confirmada. Puedes descargar el diagnóstico del lote.");
+ };
  const chooseWeek=id=>{
    const week=weeks.find(x=>x.id===id);
    const parsed=week?extractExternalFields(item.text,{
@@ -178,8 +195,8 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
    const days=item.form.days.map((day,i)=>{
      if(i!==index)return day;
      const next={...day,...patch};
-     if(Object.hasOwn(patch,"start")||Object.hasOwn(patch,"end"))
-       next.hours=duration(next.start,next.end);
+     if(patch.date||patch.status||patch.activity||patch.start||patch.end||patch.hours)next.detected=true;
+     if(Object.hasOwn(patch,"start")||Object.hasOwn(patch,"end")){next.hours=duration(next.start,next.end);next.timeBlocks=[];}
      if(Object.hasOwn(patch,"status")&&patch.status!=="evento")next.reasonCode="0";
      if(Object.hasOwn(patch,"status")){
        next.needsReview=false;
@@ -269,32 +286,42 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
          {items.map((x,i)=><button key={x.key} role="tab" type="button"
            aria-selected={i===selected} className={"external-queue-item "+(i===selected?"active":"")}
            onClick={()=>{setSelected(i);setError("");setNotice("");}}>
-           {x.filename}{x.state==="error"?" · Error":""}
+           {x.filename}{x.state==="error"?" · Error":x.reviewConfirmedAt?" · Revisada":""}
          </button>)}
        </div>
-       {item&&<div className="external-review">
-         <details className="external-original">
-           <summary><strong>Documento original</strong><span> · {item.filename}</span></summary>
-           <div className="external-original-preview">
-           {item.kind==="image"?<img src={item.url} alt={"Fotografía original: "+item.filename}/>:
-             <div className="external-pdf-preview"><strong>{item.kind==="docx"?"DOCX":"PDF"}</strong><span>{item.kind==="docx"?"Documento Word":(item.pages||"?")+" páginas revisadas"}</span>
-               <a className="btn" href={item.url} target="_blank" rel="noopener noreferrer">Abrir documento original</a></div>}
+       {item&&<div className="external-review external-guided-review">
+         <section className="external-original external-guided-original" ref={originalRef}>
+           <div className="external-part-title"><strong>Documento original</strong><span>{item.filename}</span></div>
+           <ExternalOriginalViewer key={item.key} item={item}/>
+           {!desktop&&step>0&&item.state==="ready"&&<button className="btn external-return-review" type="button" onClick={()=>dataRef.current?.scrollIntoView?.({block:"start",behavior:"instant"})}>Volver a los datos</button>}
            {item.state==="ready"&&<details className="external-transcript"><summary>Ver y corregir transcripción OCR</summary>
-             <textarea aria-label="Texto reconocido" value={item.text} rows={8}
-               onChange={e=>updateItem({text:e.target.value.slice(0,20000)})}/>
-             <button className="btn" type="button" onClick={reanalyze}>Volver a detectar campos</button>
+             <textarea aria-label="Texto reconocido" value={item.text} rows={8} onChange={e=>updateItem({text:e.target.value.slice(0,20000)})}/>
+             <button className="btn" type="button" onClick={()=>{reanalyze();goStep(1);}}>Volver a detectar campos</button>
            </details>}
-           </div>
-         </details>
-         <div className="external-data">
+         </section>
+         <div className="external-data" ref={dataRef}>
            {item.state==="error"?<div role="alert"><strong>No se pudo leer este documento.</strong><p>{item.message}</p>
                <p>Puedes capturar la entrega mediante el registro manual mientras consigues otra imagen.</p></div>:
              <>
-               <div className="external-part-title"><strong>Datos por confirmar</strong></div>
+               <div className="external-stepper" aria-label="Etapas de revisión">{reviewSteps.map((title,i)=><span key={title} aria-current={step===i?"step":undefined} className={step===i?"current":i<step?"previous":""}>{i+1}. {title}</span>)}</div>
+               <div className="external-part-title"><strong>{step===0?"Revisar imagen":step===1?"Datos por confirmar":step===2?"Verificar datos reconocidos":"Resumen de revisión"}</strong><span>Paso {step+1} de 4</span></div>
+               {step===0&&<p>Comprueba que la bitácora esté completa y legible antes de continuar.</p>}
+               {step===1&&<><p>{issues.length?issues.length+" observaciones pendientes. Corrige primero estos datos.":"No hay datos marcados como pendientes. Continúa para verificar la lectura."}</p>{priority.some(x=>x.group!=="day")&&<ul className="external-warnings">{[...new Set(priority.filter(x=>x.group!=="day").map(x=>x.label))].map(label=><li key={label}>{label}</li>)}</ul>}</>}
+               {step===2&&<p>Verifica los datos reconocidos y los que corregiste.</p>}
+               {step===3&&<div className="external-review-summary">
+                 <p><strong>Alumno:</strong> {students.find(s=>s.id===item.form.studentId)?.name||item.form.name||"Pendiente"}</p>
+                 <p><strong>Empresa:</strong> {item.form.company||"Pendiente"}</p>
+                 <p><strong>Semana:</strong> {selectedWeek?.label||"Pendiente"}</p>
+                 {item.form.days.map((day,i)=><div className="external-summary-day" key={i}><strong>{MANUAL_DAYS[i]}</strong><span>{day.date||"Sin fecha"} · {statusLabel(day.status)}{day.hours?" · "+day.hours+" h":""}</span></div>)}
+                 <p><strong>Total de horas:</strong> {Number(reviewHours(item.form).toFixed(2))} h</p>
+                 {issues.length>0&&<p className="external-warning">{issues.length} observaciones pendientes. Puedes volver o conservarlas en el diagnóstico.</p>}
+                 {item.reviewConfirmedAt&&<p>Revisión confirmada.</p>}
+               </div>}
+               {(step===1||step===2)&&<>
                {item.truncated&&<p className="external-warning">Se revisaron las primeras 16 páginas del PDF.</p>}
                {item.warnings?.length>0&&<ul className="external-warnings">{item.warnings.map((x,i)=><li key={i}>{x}</li>)}</ul>}
                <div className="external-fields">
-                 <label>Nombre leído
+                 {showGroup("student")&&<><label>Nombre leído
                    <input value={item.form.name||""} maxLength={120}
                      placeholder="Nombre detectado en el documento" onChange={e=>updateForm({name:e.target.value})}/>
                  </label>
@@ -304,7 +331,8 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                      {students.map(x=><option key={x.id} value={x.id}>{x.name} · {x.specialty||"Sin especialidad"}</option>)}
                    </select>
                  </label>
-                 <label>Empresa
+                 </>}
+                 {showGroup("company")&&<><label>Empresa
                    <select aria-label="Empresa de la bitácora"
                      value={companyOptions.some(company=>externalKey(company)===externalKey(item.form.company||""))
                        ?companyOptions.find(company=>externalKey(company)===externalKey(item.form.company||""))
@@ -321,12 +349,13 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                        placeholder="Nombre de la empresa" maxLength={160}
                        onChange={e=>updateForm({company:e.target.value})}/>
                    </label>}
-                 <label>Semana del registro *
+                 </>}
+                 {showGroup("week")&&<label>Semana del registro *
                    <select value={item.form.weekId||""} onChange={e=>chooseWeek(e.target.value)}>
                      <option value="">Selecciona semana…</option>
                      {weeks.map(w=><option key={w.id} value={w.id}>{w.label} · {w.startDate} a {w.endDate}{w.closedAt?" (cerrada)":""}</option>)}
                    </select>
-                 </label>
+                 </label>}
                </div>
                {dateConflict&&<div className="external-week-create" role="status">
                    <p>Las fechas leídas no coinciden con la semana seleccionada.</p>
@@ -341,10 +370,12 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                <div className="external-days">
                  <h3>Jornadas</h3>
                  {item.form.days.map((day,i)=>{
+                   if(!showDay(i))return null;
                    const event=specialEventByCode(day.reasonCode);
-                   return <details className="external-day" key={item.key+"-"+i} open={i===0}>
+                   return <details className="external-day" key={item.key+"-"+i} open={step===1||i===0}>
                      <summary className="external-day-head"><strong>{MANUAL_DAYS[i]}</strong>
-                       <span>{statusLabel(day.status)}{day.hours?" · "+day.hours+" h":""}</span></summary>
+                       <span>{statusLabel(day.status)}{day.hours?" · "+day.hours+" h":""}{issues.some(x=>x.day===i)?" · Pendiente":""}</span></summary>
+                     {step===1&&<ul className="external-warnings">{[...new Set(priority.filter(x=>x.day===i).map(x=>x.label))].map(label=><li key={label}>{label}</li>)}</ul>}
                      <div className="external-day-fields">
                        <label>Estado
                          <select aria-label={MANUAL_DAYS[i]+" · estado externo"} value={day.status}
@@ -405,11 +436,14 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                    </details>;
                  })}
                </div>
+               </>}
                <div className="external-save">
-                 {!externalDaysToStatistics(item.form.days)&&
-                   <p>Faltan datos para calcular las horas.</p>}
+                 {!desktop&&step>0&&<button className="btn" type="button" onClick={()=>originalRef.current?.scrollIntoView?.({block:"start",behavior:"instant"})}>Ver imagen original</button>}
+                 {step>0&&<button className="btn" type="button" onClick={()=>goStep(step-1)} disabled={busy}>Atrás</button>}
+                 {step<3&&<button className="btn primary" type="button" onClick={()=>goStep(step+1)} disabled={busy}>Continuar</button>}
+                 {step===3&&<button className="btn primary" type="button" onClick={confirmReview} disabled={busy}>{issues.length?"Confirmar revisión con pendientes":"Confirmar revisión"}</button>}
                  <button className="btn" type="button" onClick={remove} disabled={busy}>Quitar documento</button>
-                 <button className="btn primary" type="button" onClick={()=>exportDebug([item])} disabled={busy}>Descargar diagnóstico del documento</button>
+                 <button className="btn" type="button" onClick={()=>exportDebug([item])} disabled={busy}>Descargar diagnóstico del documento</button>
                </div>
              </>}
          </div>
@@ -418,7 +452,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      {items.length>0&&<div className="external-complete">
        <button type="button" className="btn primary" disabled={busy} onClick={()=>exportDebug()}>Descargar diagnóstico JSON</button>
         <button type="button" className="btn" disabled={busy} onClick={copyDebug}>Copiar diagnóstico JSON</button>
-        <button type="button" className="btn" disabled={busy} onClick={()=>{if(exportDebug())onClose();}}>Terminar todo</button>
+        <button type="button" className="btn" disabled={busy} onClick={()=>{if(items.some(x=>x.state==="ready"&&!x.reviewConfirmedAt)&&!window.confirm("Hay documentos sin revisar. ¿Descargar diagnóstico y terminar de todos modos?"))return;if(exportDebug())onClose();}}>Terminar todo</button>
      </div>}
      {!items.length&&!busy&&<div className="external-empty">Agrega una bitácora para comenzar.</div>}
    </section>

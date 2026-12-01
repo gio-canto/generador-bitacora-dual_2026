@@ -103,7 +103,11 @@ describe("v0.69 · lector sin desbordes y con cargas según dispositivo",()=>{
    await waitFor(()=>expect(trackExternalPromise).toHaveBeenCalledTimes(1));
    expect(screen.queryByRole("status",{name:"Leyendo bitácoras externas"})).toBeNull();
    resolve({text:documentText,method:"ocr",pages:1});
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    expect(screen.getByLabelText("Semana del registro *").value).toBe("s12");
    expect(screen.getByLabelText("Miércoles · estado externo").value).toBe("sin_labores");
    expect(screen.getByRole("button",{name:"Terminar todo"})).toBeTruthy();
@@ -120,7 +124,11 @@ describe("v0.69 · lector sin desbordes y con cargas según dispositivo",()=>{
    expect(screen.getByRole("status",{name:"Leyendo bitácoras externas"})).toBeTruthy();
    expect(trackExternalPromise).not.toHaveBeenCalled();
    resolve({text:documentText,method:"ocr",pages:1});
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    await waitFor(()=>expect(screen.queryByRole("status",{name:"Leyendo bitácoras externas"})).toBeNull());
  });
  it("estilos mantienen el panel dentro del viewport y centran los botones",()=>{

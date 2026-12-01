@@ -94,7 +94,11 @@ describe("v0.68 · interacción del lector externo",()=>{
    expect(screen.getByRole("status",{name:"Leyendo bitácoras externas"})).toBeTruthy();
    await waitFor(()=>expect(readExternalBitacora).toHaveBeenCalledTimes(1));
    finish({text,documents:[{page:1,text,method:"ocr"}],method:"ocr",pages:1});
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    await waitFor(()=>expect(screen.queryByRole("status",{name:"Leyendo bitácoras externas"})).toBeNull());
  });
  it("permite seleccionar la empresa o escribir otra y omite el campo área",async()=>{
@@ -104,7 +108,11 @@ describe("v0.68 · interacción del lector externo",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["foto"],"foto.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    const select=screen.getByLabelText("Empresa de la bitácora");
    expect(select.value).toBe("UAGro Virtual");
    fireEvent.change(select,{target:{value:"Holiday Inn"}});

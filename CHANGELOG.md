@@ -1,5 +1,9 @@
 # Notas de versión
 
+## 0.70.6 · Ajustes del lector externo · 2026-12-01
+
+- Se mejora la revisión visual de documentos externos.
+
 ## 0.70.5 · Ajustes del lector externo · 2026-12-01
 
 - Se mejora la identificación de empresas mediante nombres comerciales y razones sociales.
