@@ -15,6 +15,7 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
  const student=students.find(s=>s.id===studentId),week=weeks.find(w=>w.id===weekId);
  const blockers=[],decisions=[];
  if(!student)blockers.push("STUDENT_NOT_IDENTIFIED");
+ if(item.companyResolution?.needsReview&&company===item.companyResolution.company)blockers.push("COMPANY_REQUIRES_REVIEW");
  if(!week){blockers.push("WEEK_NOT_IDENTIFIED");if(item.proposedWeek)decisions.push({action:"CREATE_WEEK",status:"requires_confirmation",period:item.proposedWeek,persisted:false});}
  if(week?.closedAt)blockers.push("WEEK_CLOSED");
  if(days.length!==4||days.some(day=>!day.detected||!day.date||!day.status||day.needsReview||(["laboral","evento"].includes(day.status)&&!(Number(day.hours)>0))))blockers.push("INCOMPLETE_JOURNALS");
@@ -30,7 +31,7 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
    if(!blockers.length)simulatedDelivery=saveExternalDelivery(copy(week),studentId,{statistics,metadata}).deliveries?.[studentId]||null;
  }catch(error){blockers.push("SIMULATION_ERROR");decisions.push({action:"VALIDATE",error:String(error?.message||error)});}
  decisions.push({action:"REGISTER_DELIVERY",status:"blocked",reason:"DEBUG_MODE",wouldExecute:!blockers.length&&!duplicate,blockers});
- return copy({...common,transcript:item.text,trace:item.trace||[],analysisTrace:item.documentTrace||[],extracted:item.extracted||null,learned:item.learned||null,detected:item.form,student:student?{id:student.id,name:student.name,company:student.company}:null,week:week?{id:week.id,label:week.label,startDate:week.startDate,endDate:week.endDate,closedAt:week.closedAt||null}:null,proposedWeek:item.proposedWeek||null,warnings:item.warnings||[],decisions,statistics,metadata,simulatedDelivery,duplicate});
+ return copy({...common,transcript:item.text,trace:item.trace||[],analysisTrace:item.documentTrace||[],extracted:item.extracted||null,learned:item.learned||null,companyResolution:item.companyResolution||null,detected:item.form,student:student?{id:student.id,name:student.name,company:student.company}:null,week:week?{id:week.id,label:week.label,startDate:week.startDate,endDate:week.endDate,closedAt:week.closedAt||null}:null,proposedWeek:item.proposedWeek||null,warnings:item.warnings||[],decisions,statistics,metadata,simulatedDelivery,duplicate});
 }
 function recognitionSummary(items,students,weeks){
  const automatic=items.map(i=>i.automatic||buildExternalDebugDocument(i,students,weeks));

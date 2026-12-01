@@ -1,3 +1,4 @@
+import companyCatalog from "../data/companies.json";
 import {classifyReason} from "./reason-classifier.js";
 import {eventsForSchool,specialEventByCode} from "./special-events.js";
 /**
@@ -191,7 +192,7 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
      event=candidates[0]||specialEventByCode(63);
      status="evento";rule="event_participation";evidence.push(event.label);
    }
- }else if((base==="sin_labores"||suspension||internalHoliday)&&!local){
+ }else if((base==="sin_labores"||suspension||internalHoliday)&&(!local||!hasHours)){
    status="sin_labores";rule="operational_suspension";
    if(explicitAbsence&&!suspension&&!internalHoliday){status="";needsReview=true;rule="conflicting_absence_and_suspension";}
  }else if(base==="inhabil"&&!internalHoliday){
@@ -328,21 +329,57 @@ export function externalCompanyOptions(students=[]){
    seen.add(key);return true;
  }).sort((a,b)=>a.localeCompare(b,"es",{sensitivity:"base"}));
 }
-export function suggestExternalCompany(extracted,students=[],studentId=""){
- const read=externalClean(extracted?.company||"");
- const key=externalKey(read);
- const options=externalCompanyOptions(students);
- if(key){
-   const exact=options.filter(x=>externalKey(x)===key);
-   if(exact.length===1)return exact[0];
-   const approx=key.length>=5?options.filter(x=>{
-     const candidate=externalKey(x);
-     return candidate.includes(key)||key.includes(candidate);
-   }):[];
-   if(approx.length===1)return approx[0];
-   return read;
+const companyKey=value=>externalKey(String(value||"").replace(/\b100\s*(?:%|7|\/)\s*/gi,"100 "));
+const companyAliases=company=>{
+ const raw=String(company||"");
+ const aliases=[raw,...Array.from(raw.matchAll(/\(([^)]+)\)/g),m=>m[1])];
+ const key=companyKey(raw);
+ for(const entry of companyCatalog){
+   if([entry.name,entry.shortName].some(n=>companyKey(n)===key)){
+     aliases.push(entry.name,entry.shortName);
+     if(entry.id==="company-7")aliases.push("Chevrolet","Chevrolet Chilpancingo");
+     if(entry.id==="company-8")aliases.push("Museo La Avispa","Museo Interactivo La Avispa","La Avispa");
+     if(entry.id==="company-4")aliases.push("100% Natural","100 Natural");
+     if(entry.id==="company-5")aliases.push("Holiday Inn","Hotel Holiday Inn");
+     if(entry.id==="company-2")aliases.push("Tecnológico de Chilpancingo","Tec de Chilpancingo","ITCH");
+     if(entry.id==="company-1")aliases.push("COCYTEG","COCYTIEG");
+   }
  }
- return externalClean(students.find(x=>x.id===studentId)?.company||"");
+ return [...new Set(aliases.map(companyKey).filter(Boolean))];
+};
+function companyScore(observed,alias){
+ if(observed===alias)return 100;
+ if(alias.length<5)return 0;
+ if((" "+observed+" ").includes(" "+alias+" "))return 94;
+ const a=alias.replace(/\s/g,"");
+ const tokens=observed.split(" ");
+ const count=alias.split(" ").length;
+ let best=0;
+ for(let i=0;i<tokens.length;i++)for(let n=Math.max(1,count-1);n<=count+1&&i+n<=tokens.length;n++){
+   const candidate=tokens.slice(i,i+n).join("");
+   const limit=a.length>=12?2:a.length>=6?1:0;
+   if(!limit)continue;
+   const dist=limitedDistance(a,candidate,limit);
+   if(dist<=limit)best=Math.max(best,dist===0?96:88-dist*4);
+ }
+ return best;
+}
+export function resolveExternalCompany(extracted,students=[],studentId=""){
+ const observed=externalClean(extracted?.company||"");
+ const key=companyKey(observed);
+ const options=externalCompanyOptions(students);
+ const assigned=externalClean(students.find(x=>x.id===studentId)?.company||"");
+ const ranked=options.map(company=>({company,score:Math.max(0,...companyAliases(company).map(alias=>companyScore(key,alias)))})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+ const top=ranked[0],second=ranked[1];
+ if(top&&(!second||top.score-second.score>=5)){
+   const conflict=!!assigned&&companyKey(top.company)!==companyKey(assigned);
+   return {observed,company:top.company,method:top.score===100?"exact":"alias_or_ocr",needsReview:conflict,conflict,assigned,candidates:ranked.slice(0,5)};
+ }
+ if(assigned&&!top)return {observed,company:assigned,method:"student_assignment",needsReview:!!observed,conflict:false,assigned,candidates:[]};
+ return {observed,company:observed,method:top?"ambiguous":"unresolved",needsReview:true,conflict:false,assigned,candidates:ranked.slice(0,5)};
+}
+export function suggestExternalCompany(extracted,students=[],studentId=""){
+ return resolveExternalCompany(extracted,students,studentId).company;
 }
 function limitedDistance(a,b,limit){
  if(Math.abs(a.length-b.length)>limit)return limit+1;
