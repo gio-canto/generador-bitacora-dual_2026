@@ -1,3 +1,4 @@
+import {pendingAbsenceReviews,absenceDecision} from "./absence-justifications.js";
 import {deliveryStatus,studentAppliesToWeek,studentIsActive,weekSummary} from "./delivery-registry.js";
 import {calculateDualMilestones} from "./dual-milestones.js";
 import {pendingReasonReviews} from "./reason-reviews.js";
@@ -35,6 +36,7 @@ export function ignoreInboxNotice(storage,notice,state,{now=new Date()}={}){
 export function visibleInboxNotices(notices,storage,state,{now=new Date()}={}){
   const ignored=readIgnoredInbox(storage),week=weekToken(now),round=registryCaptureToken(state);
   return notices.filter(notice=>{
+    if(notice.action==="absences")return true;
     const mark=ignored[notice.id];
     if(!mark)return true;
     // Avisos de seguimiento y urgentes reaparecen al cambiar la semana o
@@ -58,6 +60,8 @@ export function getRegistryNotifications(state,{now=new Date(),backupPending=fal
   const result=[],today=+new Date(now);
   if(backupPending)result.push(notice("backup:pending","Respaldo pendiente",
     "Hay cambios sin una copia reciente.","followup","backup"));
+  const absencePending=pendingAbsenceReviews(state).reduce((sum,g)=>sum+g.indices.length,0);
+  if(absencePending)result.push(notice("absence:pending","Justificaciones pendientes",absencePending+" jornadas requieren revisión o comprobante.","urgent","absences",{count:absencePending}));
   const reasons=pendingReasonReviews(state);
   if(reasons.length)result.push(notice("reasons:pending",""+reasons.length+" motivos por revisar",
     "Revisa las jornadas registradas como «Otro motivo».","followup","reasons",{count:reasons.length}));
@@ -111,14 +115,14 @@ export function getRegistryNotifications(state,{now=new Date(),backupPending=fal
   }
   const repeated=new Map();
   for(const week of state?.weeks||[])for(const [studentId,delivery] of Object.entries(week.deliveries||{})){
-    const count=(delivery?.statistics?.entries||[]).filter(day=>day.status==="falta").length;
+    const count=(delivery?.statistics?.entries||[]).filter(day=>day.status==="falta"&&absenceDecision(day)==="unjustified").length;
     if(count)repeated.set(studentId,(repeated.get(studentId)||0)+count);
   }
   for(const [id,total] of repeated){
     if(total<3)continue;
     const person=applicable.find(s=>s.id===id);
-    if(person)result.push(notice("absence:repeat:"+id,"Faltas recurrentes",
-      person.name+" acumula "+total+" jornadas registradas como falta.","followup","statistics"));
+    if(person)result.push(notice("absence:repeat:"+id,"Incidencias de asistencia recurrentes",
+      person.name+" acumula "+total+" faltas no justificadas.","followup","statistics"));
   }
   const level={urgent:0,followup:1,info:2};
   return result.sort((a,b)=>(level[a.severity]-level[b.severity])||a.title.localeCompare(b.title,"es"));

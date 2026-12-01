@@ -25,7 +25,7 @@
 
 ## v0.70.8 · Captura de jornadas
 
-Encabezado EVENTO centrado en el PDF y captura de faltas de toda la semana.
+Encabezado EVENTO centrado en el PDF, captura de faltas semanales y revisión de justificaciones en Registro Dual.
 
 ## v0.70.7 · Ajustes del lector externo
 

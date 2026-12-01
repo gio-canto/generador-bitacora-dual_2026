@@ -12,7 +12,7 @@ const weekStatus={
   no_aplica:"No aplica",
 };
 const dayStatus={
-  laboral:"Con labores",falta:"Falta",sin_labores:"Sin labores",inhabil:"Día inhábil",
+  laboral:"Con labores",falta:"Falta no justificada",excluded:"No evaluable",evento:"Evento especial",sin_labores:"Sin labores",inhabil:"Día inhábil",
 };
 const weekdays=["Martes","Miércoles","Jueves","Viernes"];
 
@@ -96,9 +96,9 @@ export default function StudentDossier({state,studentId}) {
       <Indicator label="Promedio por semana con datos" value={hours(dossier.averageHours)}/>
       <Indicator label="Horas mínima / máxima" value={dossier.weeksWithStats?
         hours(dossier.minHours)+" / "+hours(dossier.maxHours):"Sin datos"}/>
-      <Indicator label="Asistencia" value={rate(dossier.attendanceRate)}
-        note="Días con labores frente a días con labores y faltas"/>
-      <Indicator label="Faltas registradas" value={count(dossier.absences)}
+      <Indicator label="Asistencia evaluable" value={rate(dossier.attendanceRate)}
+        note="Días con labores frente a días con labores e incidencias"/>
+      <Indicator label="Incidencias de asistencia" value={count(dossier.absences)}
         note={count(dossier.knownDays)+" jornadas con datos"}/>
       <Indicator label="Días sin labores / inhábiles"
         value={count(dossier.nonWorkingDays)+" / "+count(dossier.offDays)}/>
@@ -118,17 +118,17 @@ export default function StudentDossier({state,studentId}) {
         </div> : <p className="ds-empty">Sin semanas registradas.</p>}
       </section>
       <section className="ds-dossier-section">
-        <h4>Motivos de faltas documentadas</h4>
-        <p>Las faltas pueden estar justificadas. Este resumen no emite juicios disciplinarios.</p>
+        <h4>Motivos de incidencias de asistencia</h4>
+        <p>Solo faltas no justificadas.</p>
         {dossier.byCause.length?<div className="ds-dossier-causes">
           {dossier.byCause.map(row=><div key={row.label}>
             <span>{row.label}</span><strong>{count(row.count)}</strong>
           </div>)}
         </div>:<p className="ds-empty">{dossier.weeksWithStats?
-          "No hay faltas registradas en las jornadas conocidas.":
-          "No hay suficientes datos de jornadas para evaluar las faltas."}</p>}
+          "No hay incidencias registradas en las jornadas evaluables.":
+          "No hay suficientes datos de jornadas para evaluar la asistencia."}</p>}
         <p className="ds-dossier-mini">Total de jornadas conocidas: {count(dossier.knownDays)} ·
-          {count(dossier.workDays)} con labores · {count(dossier.absences)} faltas</p>
+          {count(dossier.workDays)} con labores · {count(dossier.absences)} incidencias</p>
       </section>
     </div>
 

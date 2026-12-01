@@ -100,7 +100,7 @@ describe("PDF del expediente individual v0.55.1",()=>{
     const d=buildStudentDossier(sample(5),"s1",{asOf:new Date("2026-10-23T18:00:00Z")});
     const explanation=interpretStudentDossier(d);
     expect(explanation).toMatch(/Hay \d+ pendientes?\./);
-    expect(explanation).toMatch(/faltas en \d+ jornadas/);
+    expect(explanation).toMatch(/incidencias de asistencia en \d+ jornadas/);
     expect(explanation).not.toMatch(/folio|actualización|emitido/i);
   });
   it("pagina sin cortar historial de muchas semanas",async()=>{

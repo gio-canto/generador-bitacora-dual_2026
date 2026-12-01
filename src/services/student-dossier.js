@@ -1,3 +1,4 @@
+import {absenceDecision} from "./absence-justifications.js";
 import {studentAppliesToWeek,deliveryStatus} from "./delivery-registry.js";
 import {summarizeWeekStatistics,causeLabel} from "./matrix-statistics.js";
 import {isWeekDue} from "./student-insights.js";
@@ -35,9 +36,9 @@ export function buildStudentDossier(state,studentId,{asOf=new Date()}={}){
     const days=stats ? actual.statistics.entries
       .filter(d=>d&&validStatuses.has(d.status))
       .map((d,i)=>({
-        index:i,status:d.status,minutes:d.minutes||0,
-        reasonCode:d.reasonCode||0,
-        reason:d.status==="falta"||d.status==="sin_labores"
+        index:i,status:d.status==="falta"&&absenceDecision(d)!=="unjustified"?"excluded":d.status,minutes:d.minutes||0,
+        reasonCode:d.status==="falta"&&absenceDecision(d)!=="unjustified"?0:d.reasonCode||0,
+        reason:(d.status==="falta"&&absenceDecision(d)==="unjustified")||d.status==="sin_labores"
           ?causeLabel(d.status,d.reasonCode):"",
       })) : [];
     return {
@@ -120,7 +121,7 @@ export function buildStudentDossier(state,studentId,{asOf=new Date()}={}){
     workDays:allDays.filter(d=>d.status==="laboral").length,
     nonWorkingDays:allDays.filter(d=>d.status==="sin_labores").length,
     offDays:allDays.filter(d=>d.status==="inhabil").length,
-    knownDays:allDays.length,
+    knownDays:allDays.filter(d=>d.status!=="excluded").length,
     weeksWithStats:checked.length,
     byCause,
     monthly:[...monthsMap.values()].sort((a,b)=>a.month.localeCompare(b.month)),

@@ -1,3 +1,5 @@
+import AbsenceReview from "./AbsenceReview.jsx";
+import {groupAbsences,reviewAbsenceDays,pendingAbsenceReviews,decideAbsenceReview,normalizeAbsenceReview} from "../services/absence-justifications.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Blobatar } from "blobatar/react";
 import schools from "../data/schools.json";
@@ -556,6 +558,9 @@ export default function DeliveryRegistry({ onClose }) {
   const [rosterIncludeDesisted,setRosterIncludeDesisted] = useState(false);
   const [rosterBusy,setRosterBusy] = useState(false);
   const [scanQueue, setScanQueue] = useState([]);
+  const [absencePanel,setAbsencePanel]=useState(false);
+  const scanAbsence=scanQueue.find(item=>!item.absencePromptDone&&groupAbsences(item.statistics,{pendingOnly:true}).length);
+  const pendingAbsences=pendingAbsenceReviews(state);
   const [fuzzyPrompt, setFuzzyPrompt] = useState(null);
   const [rememberScannedAlias,setRememberScannedAlias] = useState(false);
   const [missingWeekScan,setMissingWeekScan] = useState(null);
@@ -619,6 +624,7 @@ export default function DeliveryRegistry({ onClose }) {
   };
 
 
+  const saveAbsenceReview=item=>{commit(current=>decideAbsenceReview(current,item));};
   const saveReasonReview = (item) => {
     try {
       commit(current => decideReasonReview(current, item));
@@ -820,7 +826,7 @@ export default function DeliveryRegistry({ onClose }) {
         status,
         limboExempt,
         matrixVersion: payload.version,
-        statistics: payload.statistics || null,
+        statistics: payload.statistics?{...payload.statistics,entries:payload.statistics.entries.map(day=>({...day,...normalizeAbsenceReview(day)}))}:null,
       },
     ]);
     if (rawKey) fuzzyStudentAliases.current.set(rawKey, student.id);
@@ -909,7 +915,7 @@ export default function DeliveryRegistry({ onClose }) {
   };
 
   const processScanValue = (rawValue, points) => {
-    if (tutorialOpenRef.current || fuzzyPromptRef.current || missingWeekScan) return;
+    if (tutorialOpenRef.current || fuzzyPromptRef.current || missingWeekScan || scanAbsence) return;
     const payload = parseMatrixPayload(rawValue);
     const rawKey = String(rawValue || "").trim();
     let student = findStudentByMatrixValue(state.students, rawValue);
@@ -1980,6 +1986,7 @@ export default function DeliveryRegistry({ onClose }) {
   };
 
   const finishScan = () => {
+    if(scanAbsence)return;
     stopCamera();
     let weeks = state.weeks;
     if (scanQueue.length) {
@@ -2356,7 +2363,7 @@ export default function DeliveryRegistry({ onClose }) {
         <div className="delivery-top-actions">
           {started && view !== "scanner" && <ReasonInbox state={state}
             backupPending={backupReminderOpen}
-            onBackup={()=>saveBackup(state,true)} onReview={saveReasonReview}
+            onBackup={()=>saveBackup(state,true)} onReview={saveReasonReview} onAbsenceReview={saveAbsenceReview} onOpenAbsences={()=>setAbsencePanel(true)}
             onNavigate={(section,weekId)=>{if(weekId)setActiveWeekId(weekId);setView(section);}}/>}
           {started&&view!=="scanner"&&<button className="btn delivery-quick-trigger" type="button"
             aria-label="Abrir accesos rápidos" aria-expanded={quickOpen}
@@ -2407,6 +2414,9 @@ export default function DeliveryRegistry({ onClose }) {
           )}
         </div>
       </header>
+      {started&&view!=="scanner"&&pendingAbsences.length>0&&<aside className="absence-urgent-banner" role="status"><div><strong>Justificaciones pendientes · Prioridad máxima</strong><p>{pendingAbsences.reduce((n,g)=>n+g.indices.length,0)} jornadas requieren revisión o comprobante.</p></div><button className="btn" type="button" onClick={()=>setAbsencePanel(true)}>Revisar faltas</button></aside>}
+      {absencePanel&&view!=="scanner"&&<div className="absence-review-overlay"><section className="absence-review-panel" role="dialog" aria-modal="true" aria-label="Justificaciones pendientes"><header><h2>Justificaciones pendientes</h2><button type="button" className="btn" onClick={()=>setAbsencePanel(false)}>Cerrar</button></header>{pendingAbsences.length?pendingAbsences.map(group=><AbsenceReview key={group.key} group={group} onSave={value=>saveAbsenceReview({...group,...value})}/>):<p>No quedan justificaciones pendientes.</p>}</section></div>}
+      {view==="scanner"&&scanAbsence&&<div className="absence-review-overlay"><section className="absence-review-panel" role="dialog" aria-modal="true" aria-label="Revisar faltas del escaneo"><header><h2>Faltas detectadas</h2></header><p>{scanAbsence.name} · {scanAbsence.weekLabel}</p>{groupAbsences(scanAbsence.statistics,{pendingOnly:true}).map(group=><AbsenceReview key={group.key} group={group} onSave={value=>setScanQueue(current=>current.map(item=>item.studentId===scanAbsence.studentId&&item.weekId===scanAbsence.weekId?{...item,statistics:reviewAbsenceDays(item.statistics,value.indices,value.review)}:item))}/>)}<button type="button" className="btn" onClick={()=>setScanQueue(current=>current.map(item=>item.studentId===scanAbsence.studentId&&item.weekId===scanAbsence.weekId?{...item,absencePromptDone:true}:item))}>Continuar escaneo y revisar pendientes después</button></section></div>}
       {started&&view!=="scanner"&&<RegistryQuickSidebar open={quickOpen}
         onClose={()=>setQuickOpen(false)} current={view}
         canScan={Boolean(state.weeks.length&&activeStudents.length)}

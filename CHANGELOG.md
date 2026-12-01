@@ -4,6 +4,7 @@
 
 - Se centra el encabezado EVENTO en la celda de actividades del PDF, conservando la alineación de la descripción.
 - Se incorpora la captura de una falta semanal mediante un solo motivo en el Generador y Registro Dual.
+- Se incorpora la revisión de justificaciones, comprobantes pendientes y estadísticas independientes de inasistencia.
 
 ## 0.70.7 · Ajustes del lector externo · 2026-12-01
 
