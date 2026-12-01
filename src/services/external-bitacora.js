@@ -165,8 +165,8 @@ const EVENT_ALIASES={
  otros:["evento especial","dia especial","concurso de conocimientos"]
 };
 const containsPhrase=(text,phrase)=>(" "+text+" ").includes(" "+externalKey(phrase)+" ");
-const explicitEventParticipation=/\b(?:participe|participamos|asisti|asistimos|acudi|acudimos|represente|representamos|competi|competimos|participacion|asistencia|representacion|concursante|competidor|competidora|evento especial|dia especial)\b/;
-const notParticipation=/\b(?:no participe|no participamos|no asisti|no asistimos|no acudi|no acudio|no participe en|evento cancelado|se cancelo el evento|no se llevo a cabo|no hubo evento|se suspendio el evento|no hubo participacion)\b/;
+const explicitEventParticipation=/\b(?:participe|participamos|participar|asisti|asistimos|asistir|acudi|acudimos|acudir|represente|representamos|representar|competi|competimos|competir|participacion|asistencia|representacion|concursante|competidor|competidora|evento especial|dia especial)\b/;
+const notParticipation=/\b(?:no participe|no participamos|no participar|no (?:asisti|asistimos|acudi|acudimos) (?:al|a la|a los|a las|en el|en la) (?:evento|festival|concurso|encuentro|olimpiada|enac|feria|ceremonia)|no asisti a enac|evento cancelado|se cancelo el evento|no se llevo a cabo|no hubo evento|se suspendio el evento|no hubo participacion)\b/;
 export function classifyExternalDay(text,times={hours:""},activity="",{school=""}={}){
  const source=String(text||""),work=externalKey(activity);
  // Calendar dates themselves are not evidence for an absence, holiday or event.
@@ -180,7 +180,8 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
  const base=inferBasicExternalStatus(source,times,activity);
  const candidates=eventsForSchool(school).filter(ev=>ev.id!=="otros"&&
    [ev.label,...(EVENT_ALIASES[ev.id]||[])].some(a=>containsPhrase(key,a)));
- const eventContext=explicitEventParticipation.test(key)||(!hasHours&&/^(?:festival academico|concurso (?:nacional de prototipos|de prototipos|de conocimientos)|enac|encuentro (?:nacional )?(?:de arte y cultura|civico|deportivo)|olimpiada mexicana de (?:matematicas|informatica))\b/.test(key));
+ const attendanceContext=explicitEventParticipation.test(key.replace(/\bno (?:asisti|asistimos|acudi|acudimos|participe|participamos)\b/g,""));
+ const eventContext=attendanceContext||(!hasHours&&/^(?:festival academico|concurso (?:nacional de prototipos|de prototipos|de conocimientos)|enac|encuentro (?:nacional )?(?:de arte y cultura|civico|deportivo)|olimpiada mexicana de (?:matematicas|informatica))\b/.test(key));
  const explicitOther=EVENT_ALIASES.otros.some(a=>containsPhrase(key,a));
  const reportedWork=/\b(?:realice|realizamos|trabaje|trabajamos|lleve a cabo|elabore|elaboramos|archive|archivamos|controle|capturamos|registre|registramos|control de inventario|envio de correos|orden de expedientes|limpieza de almacen|facturas|conciliacion de cortes|clasificar y ordenar|captura de datos|atencion a clientes)\b/.test(work);
  let status="",event=null,needsReview=false,rule="insufficient_evidence";
@@ -199,8 +200,9 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
    status="falta";rule="explicit_absence";
  }else if(local&&/\b(?:no se realizaron actividades|no hubo actividades)\b/.test(key)){
    needsReview=true;rule="localized_suspension";
- }else if(hasHours||base==="laboral"||reportedWork){
+ }else if(hasHours||base==="laboral"||reportedWork||/^(?:con labores|dia laboral|jornada laboral|labores normales|actividades normales|se realizaron labores|se laboro|si hubo labores|si se trabajo)$/.test(key)){
    status="laboral";rule=hasHours?"valid_work_hours":"reported_work";
+   if(hasHours)evidence.push("Horario válido");else if(work)evidence.push(activity.slice(0,200));
  }else if(!hasHours){
    // A standalone personal reason can establish absence only with a personal causal statement.
    const reason=classifyReason("falta","motivo "+key);
@@ -231,6 +233,7 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
    eventResult=(source.match(/(?:resultado(?: obtenido)?|puesto obtenido|lugar obtenido)\s*:\s*([^\n]+)/i)?.[1]||source.match(/\b(?:primer|primero|segundo|tercer|tercero|cuarto|quinto|\d+(?:er|ro|do|to|[.º°])?)\s+lugar\b/i)?.[0]||"").trim().slice(0,120);
  }
  if(status==="laboral"||status==="evento")needsReview=needsReview||!hasHours;
+ if(!evidence.length&&key)evidence.push(key.slice(0,200));
  if(!status)needsReview=true;
  return {status,reasonCode,eventPhase,eventDiscipline,eventMode:"con",eventResult,needsReview,rule,evidence};
 }

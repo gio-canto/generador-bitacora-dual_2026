@@ -13,6 +13,9 @@ describe("Clasificación de jornadas externas",()=>{
  it("evita faltas y suspensiones falsas",()=>{
    expect(classifyExternalDay("",none)).toMatchObject({status:"",needsReview:true});
    expect(classifyExternalDay("Falta de material",none).status).toBe("");
+   expect(classifyExternalDay("Con labores",none)).toMatchObject({status:"laboral",needsReview:true});
+   expect(classifyExternalDay("No asistí a la empresa por participar en el Festival Académico fase local",none)).toMatchObject({status:"evento",reasonCode:"1",eventPhase:"local"});
+   expect(classifyExternalDay("No asistí al Festival Académico",none).status).toBe("falta");
    expect(classifyExternalDay("Realicé inventario",hours,"Realicé inventario").status).toBe("laboral");
    expect(classifyExternalDay("Se suspendieron las labores",hours).status).toBe("sin_labores");
    expect(classifyExternalDay("No participé en ENAC",none).status).not.toBe("evento");

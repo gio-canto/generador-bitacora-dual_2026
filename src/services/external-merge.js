@@ -44,13 +44,13 @@ function mergeExternalPageTextCore(primary,secondary){
    if(!comparableDates(old.date,newer.date)){conflicts=true;return old;}
    const oldNonwork=nonWork.has(old.status),newNonwork=nonWork.has(newer.status);
    // Una ausencia explícita tiene prioridad sobre el horario impreso por defecto.
-   const selectedStatus=newNonwork?newer.status:oldNonwork?old.status:
+   const selectedStatus=old.status==="evento"||newer.status==="evento"?"evento":newNonwork?newer.status:oldNonwork?old.status:
      (old.status||newer.status||"");
    const preferredTime=old.hours&&!old.needsReview?old:
      newer.hours&&!newer.needsReview?newer:old;
    const oldActivity=meaningfulActivity(old.activity),
          newActivity=meaningfulActivity(newer.activity);
-   const selectedActivity=newActivity.length>oldActivity.length+10?newActivity:oldActivity||newActivity;
+   const selectedActivity=selectedStatus==="evento"?(old.status==="evento"?oldActivity:newActivity)||oldActivity||newActivity:newActivity.length>oldActivity.length+10?newActivity:oldActivity||newActivity;
    return {
      date:old.date||newer.date||"",
      detected:old.detected||newer.detected,

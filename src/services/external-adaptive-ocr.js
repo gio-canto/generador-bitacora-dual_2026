@@ -173,7 +173,13 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
      if(!date&&adaptiveCellHasInk(canvas,cell(0,row))){
        onProgress({stage:"table",row:row+1,rows:physical});
        const extra=await read(0,row,row+1,"date",true);
-       date=dateChoice([...found,extra],weeks);trace("adaptive.date_candidate",{row,found,extra,date});
+       date=dateChoice([...found,extra],weeks);
+       if(!date||(weeks.length&&/^\d{4}-/.test(date)&&!weeks.some(w=>date>=w.startDate&&date<=w.endDate))){
+         const retry=await read(0,row,row+1,"date",false);
+         date=dateChoice([...found,extra,retry],weeks);
+         trace("adaptive.date_retry",{row,extra,retry,date});
+       }
+       trace("adaptive.date_candidate",{row,found,extra,date});
      }
      if(date)anchors.push({row,date});
    }
