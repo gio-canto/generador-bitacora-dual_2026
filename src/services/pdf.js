@@ -1,3 +1,4 @@
+import {bitacoraRowPresentation} from "./special-events.js";
 import { validDate } from "../domain/records.js";
 import {actingSigner} from "../domain/signing.js";
 import { createMatrixPayload, LIMBO_COMPANY } from "./delivery-registry.js";
@@ -202,19 +203,10 @@ export function buildPageModel(record) {
     maxBottom = layout.signatures.y - 5,
     on = record.markdown !== false,
     rows = entries.map((e) => {
-      const st = e.status || "laboral",
-         eventWorking = st === "evento" && e.eventMode === "con",
+      const presentation = bitacoraRowPresentation(e,record.company === LIMBO_COMPANY),
+        st = presentation.status,
         special = st !== "laboral",
-        label =
-          st === "evento" ? "EVENTO"
-           : record.company === LIMBO_COMPANY ? "EN ESPERA DE REUBICACIÓN"
-          : st === "sin_labores"
-            ? "SIN LABORES"
-            : st === "inhabil"
-              ? "DÍA INHÁBIL"
-              : st === "falta"
-                ? "FALTA"
-                : "",
+        label = presentation.label,
         dateLines = wrapPlain(
           formatDate(e.date),
           widths[0] - 2.6,
@@ -227,16 +219,14 @@ export function buildPageModel(record) {
               ...wrapStyled(e.activity, widths[1] - 3.2, sizes.activity, on),
             ]
           : wrapStyled(e.activity, widths[1] - 3.2, sizes.activity, on),
-        timeLines = special && !eventWorking
+        timeLines = presentation.event ? [] : !presentation.showTime
           ? wrapPlain("-", widths[2] - 2.6, sizes.other)
           : wrapPlain(
               formatTime(e.start) + " - " + formatTime(e.end),
               widths[2] - 2.6,
               sizes.other,
             ),
-        areaLines = special && !eventWorking
-          ? wrapPlain("-", widths[3] - 3.2, sizes.other)
-          : wrapPlain(e.area, widths[3] - 3.2, sizes.other),
+        areaLines = wrapPlain(presentation.area, widths[3] - 3.2, sizes.other),
         h = Math.max(
           10.5,
           dateLines.length * 3.65 + 3,
@@ -248,6 +238,7 @@ export function buildPageModel(record) {
         e,
         st,
         special,
+        fill: presentation.fill,
         label,
         dateLines,
         activityLines,
@@ -489,7 +480,7 @@ export function drawPdfPage(canvas, p, record, logoImage) {
   );
   let y = t.y + t.headH;
   rows.forEach((r) => {
-    rect(c, t.x, y, t.w, r.h, r.special && r.st !== "evento" ? "#e7e7e7" : null, "#333", 0.22, p);
+    rect(c, t.x, y, t.w, r.h, r.fill, "#333", 0.22, p);
     centered(
       c,
       r.dateLines,

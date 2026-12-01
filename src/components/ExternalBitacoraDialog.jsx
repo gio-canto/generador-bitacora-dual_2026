@@ -38,6 +38,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const companyOptions=externalCompanyOptions(students);
  const selectedWeek=weeks.find(week=>week.id===item?.form?.weekId);
  const step=item?.reviewStep||0;
+ const unassigned=item?.trace?.filter(t=>t.stage==="adaptive.unassigned_evidence"&&(!t.details?.page||t.details.page===item.pageNumber)).at(-1)?.details;
  const issues=item?.state==="ready"?reviewIssues(item.form,selectedWeek,item):[];
  const initial=item?.automatic?.detected||item?.form;
  const priority=item?.state==="ready"?[...reviewIssues(initial,weeks.find(w=>w.id===initial.weekId),item),...issues]:[];
@@ -318,6 +319,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                  {item.reviewConfirmedAt&&<p>Revisión confirmada.</p>}
                </div>}
                {(step===1||step===2)&&<>
+               {step===1&&unassigned&&<details className="external-transcript" open><summary>Fragmentos recuperados sin jornada confirmada</summary><p>Consulta estos fragmentos junto con la fotografía. No se asignaron automáticamente.</p>{[["Fechas",unassigned.dateWindows],["Horarios",unassigned.hours],["Actividades",unassigned.activities]].map(([label,windows])=><div key={label}><strong>{label}</strong>{windows?.filter(w=>w.text).map((w,i)=><p key={i} style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>Renglones {w.from+1}–{w.to}: {w.text}</p>)}</div>)}</details>}
                {item.truncated&&<p className="external-warning">Se revisaron las primeras 16 páginas del PDF.</p>}
                {item.warnings?.length>0&&<ul className="external-warnings">{item.warnings.map((x,i)=><li key={i}>{x}</li>)}</ul>}
                <div className="external-fields">

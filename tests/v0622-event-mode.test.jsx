@@ -22,7 +22,9 @@ describe("v0.62.2 · evento sin selector de modalidad",()=>{
     const source=readFileSync("src/legacy/editor.js","utf8");
     expect(source).not.toContain('field("Modalidad",');
     expect(source).toContain('eventMode:"con",eventResult:""');
-    expect(source).toContain("Completa el horario y el área de la jornada.");
+    expect(source).toContain("Captura el horario para el registro interno.");
+    expect(source).toContain("bitacoraRowPresentation(e,isWaitingForCompany())");
+    expect(source).toContain("r.fill");
   });
   it("el registro manual muestra horarios y área de eventos sin preguntar modalidad",()=>{
     const onSave=vi.fn();
@@ -58,7 +60,7 @@ describe("v0.62.2 · evento sin selector de modalidad",()=>{
     const record=blankRecord();
     record.school=school;record.entries=[event];
     expect(validateRecord({...record,entries:[event,event,event,event]},2)["entries.1.date"]).toBeTruthy();
-    expect(buildPageModel(record).rows[0]).toMatchObject({label:"EVENTO",st:"evento"});
+    expect(buildPageModel(record).rows[0]).toMatchObject({label:"EVENTO",st:"evento",fill:null,timeLines:[]});
     const code=encodeWeekStatistics([event,
       {status:"inhabil"},{status:"inhabil"},{status:"inhabil"}]);
     expect(code).toMatch(/^S6:/);

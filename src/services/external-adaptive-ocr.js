@@ -1,3 +1,4 @@
+import {resolveRuledAnchors,boundRuledAnchors} from "./external-ruled-evidence.js";
 import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent,suggestExternalCompany,resolveExternalCompany,externalKey,classifyExternalDay} from "./external-bitacora.js";
 import {detectAdaptiveExternalGrid,adaptiveCellQuad,adaptiveCellWords,rectifyAdaptiveCell,adaptiveCellHasInk} from "./external-adaptive-grid.js";
 import {makeExternalTableTranscript} from "./external-table-layout.js";
@@ -76,6 +77,41 @@ async function cropRead(worker,canvas,quad,kind,trace,signal,stripRules=false){
  }catch(error){trace("adaptive.cell_error",{kind,message:String(error?.message||error),quad});if(signal?.aborted)throw error;return "";}
  finally{crop.width=1;crop.height=1;try{await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}catch(error){trace("adaptive.parameter_error",{message:String(error?.message||error)});}}
 }
+// Multi-line windows retain handwriting that crosses printed rules.
+async function readRuledWindows(worker,canvas,grid,column,kind,trace,signal){
+ const evidence=[],physical=grid.lines.length-1;
+ for(let from=0;from<physical;from+=6){
+   if(signal?.aborted)throw Error("Lectura cancelada.");
+   const to=Math.min(physical,from+8),quad=adaptiveCellQuad(grid,column,from,to);
+   const crop=rectifyAdaptiveCell(canvas,quad,{scale:3,stripRules:true,localContrast:true});
+   if(!crop)continue;
+   try{
+     await worker.setParameters?.({tessedit_pageseg_mode:"11",tessedit_char_whitelist:kind==="date"?"0123456789/.-":kind==="hours"?"0123456789aApPmM:.,- /":""});
+     const result=await worker.recognize(crop,{}, {text:true,blocks:true});
+     const text=String(result?.data?.text||"").trim(),lines=[];
+     const y0=grid.lines[from].y,y1=grid.lines[to].y;
+     const visit=v=>{
+       if(!v)return;if(Array.isArray(v)){v.forEach(visit);return;}
+       if(Array.isArray(v.lines)){for(const line of v.lines){
+         if(!line.bbox||!line.text)continue;
+         const y=(line.bbox.y0+line.bbox.y1)/2/crop.height;
+         const position=y0+(y1-y0)*y;
+         let row=from;
+         while(row<to-1&&grid.lines[row+1].y<=position)row++;
+         lines.push({row,text:String(line.text).trim(),confidence:line.confidence??null,bbox:line.bbox});
+       }return;}
+       for(const key of ["blocks","paragraphs"])if(Array.isArray(v[key]))visit(v[key]);
+     };
+     visit(result?.data?.blocks);
+     const entry={column,kind,from,to,text,lines,quad,confidence:result?.data?.confidence??null};
+     evidence.push(entry);trace("adaptive.ruled_window",entry);
+   }catch(error){if(signal?.aborted)throw error;trace("adaptive.window_error",{column,kind,from,to,message:String(error?.message||error)});}
+   finally{crop.width=1;crop.height=1;try{await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}catch{}}
+   if(to===physical)break;
+ }
+ return evidence;
+}
+
 function dateChoice(values,weeks){
  const dates=[...new Set(values.map(spatialDate).filter(Boolean))];
  const matched=dates.filter(d=>/^\d{4}-/.test(d)&&weeks.some(w=>d>=w.startDate&&d<=w.endDate));
@@ -139,7 +175,7 @@ function headerFields(texts,students){
  const candidates=texts.map(t=>extractExternalFields(t));
  const matched=candidates.map(c=>({c,id:suggestExternalStudent(c,students)})).filter(x=>x.id);
  const ids=[...new Set(matched.map(x=>x.id))];
- const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.find(x=>x.name)||{};
+ const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.filter(x=>x.name).sort((a,b)=>Math.min(4,b.name.trim().split(/\s+/).length)-Math.min(4,a.name.trim().split(/\s+/).length)||b.name.length-a.name.length)[0]||{};
  const known=new Set(students.map(s=>externalKey(s.company||"")).filter(Boolean));
  const companies=candidates.filter(c=>c.company).map(c=>resolveExternalCompany(c,students,ids.length===1?ids[0]:""));
  const supported=companies.filter(c=>["exact","alias_or_ocr"].includes(c.method)&&known.has(externalKey(c.company)));
@@ -168,34 +204,32 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
    anchors=recoverPrintedDates(anchors,weeks,trace);
    for(const a of anchors)if(!a.date)trace("adaptive.date_missing",{row:a.row,found:a.rawDates});
  }else{
+   const observations=[];
+   const add=(row,raw)=>{const date=spatialDate(raw);if(date)observations.push({row,raw,date});};
+   const windows=await readRuledWindows(worker,canvas,grid,0,"date",trace,signal);
+   for(const w of windows)for(const line of w.lines)add(line.row,line.text);
    for(let row=0;row<physical;row++){
      if(signal?.aborted)throw Error("Lectura cancelada.");
-     const found=values(0,row);let date=dateChoice(found,weeks);
-     if(!date&&adaptiveCellHasInk(canvas,cell(0,row))){
+     const found=values(0,row);
+     for(const raw of found)add(row,raw);
+     if(!found.some(raw=>spatialDate(raw))&&adaptiveCellHasInk(canvas,cell(0,row))){
        onProgress({stage:"table",row:row+1,rows:physical});
-       const extra=await read(0,row,row+1,"date",true);
-       date=dateChoice([...found,extra],weeks);
-       if(!date||(weeks.length&&/^\d{4}-/.test(date)&&!weeks.some(w=>date>=w.startDate&&date<=w.endDate))){
-         const retry=await read(0,row,row+1,"date",false);
-         date=dateChoice([...found,extra,retry],weeks);
-         trace("adaptive.date_retry",{row,extra,retry,date});
-       }
-       trace("adaptive.date_candidate",{row,found,extra,date});
+       const extra=await read(0,row,row+1,"date",true);add(row,extra);
+       if(!spatialDate(extra)){const retry=await read(0,row,row+1,"date",false);add(row,retry);trace("adaptive.date_retry",{row,extra,retry});}
      }
-     if(date)anchors.push({row,date});
    }
-   anchors=anchors.filter((a,i)=>!i||a.date!==anchors[i-1].date);
-   const dated=anchors.filter(a=>/^\d{4}-/.test(a.date));
-   const plausible=dated.filter(a=>weeks.some(w=>a.date>=w.startDate&&a.date<=w.endDate));
-   const startOf=date=>shiftDate(date,-(new Date(date+"T12:00:00Z").getUTCDay()-2));
-   const groups=new Set(dated.map(a=>startOf(a.date)));
-   if(groups.size>1){
-     const supported=new Set(plausible.map(a=>startOf(a.date)));
-     if(supported.size===1){const start=[...supported][0];const rejected=anchors.filter(a=>/^\d{4}-/.test(a.date)&&startOf(a.date)!==start);trace("adaptive.date_conflicts",{rejected});anchors=anchors.filter(a=>!rejected.includes(a));}
-     else {trace("adaptive.rejected",{reason:"inconsistent_date_periods",anchors});return null;}
+   const resolved=resolveRuledAnchors(observations,weeks);
+   anchors=boundRuledAnchors(resolved,physical);
+   for(const a of anchors.filter(x=>x.requiresReview))trace("adaptive.date_recovered",{row:a.row,date:a.date,evidence:a.rawDates,method:"calendar_partial",requiresReview:true});
+   trace("adaptive.ruled_anchors",{observations,resolved,assigned:anchors});
+   if(anchors.length<4){
+     // Preserve independent evidence for manual review, but never assign ambiguous material to a date.
+     onProgress({stage:"table",row:1,rows:2});
+     const hours=await readRuledWindows(worker,canvas,grid,2,"hours",trace,signal);
+     onProgress({stage:"table",row:2,rows:2});
+     const activities=await readRuledWindows(worker,canvas,grid,1,"text",trace,signal);
+     trace("adaptive.unassigned_evidence",{dateWindows:windows.map(({from,to,text})=>({from,to,text})),hours:hours.map(({from,to,text,lines})=>({from,to,text,lines})),activities:activities.map(({from,to,text,lines})=>({from,to,text,lines})),assigned:anchors.map(({row,end,date})=>({row,end,date})),reason:"unresolved_date_boundaries"});
    }
-   if(anchors.length>4){trace("adaptive.rejected",{reason:"too_many_date_anchors",anchors});return null;}
-   anchors=anchors.map((a,i)=>({...a,end:anchors[i+1]?.row??Math.min(physical,a.row+12)}));
  }
  // A partial date without year must be supported by the existing week catalog, not the clock.
  const allDates=anchors.map(a=>a.date).filter(Boolean);
@@ -239,5 +273,5 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
  const parsed=analyzeExternalDocument(structured,weeks).extracted,baseline=Math.max(0,...texts.map(t=>externalTranscriptQuality(t)));
  trace("adaptive.selection",{structured,rows,recognized:parsed.recognized,baseline,quality:externalTranscriptQuality(structured)});
  // Avoid replacing a stronger general reading by a partial grid.
- return parsed.recognized>=2&&externalTranscriptQuality(structured)>=baseline?structured:null;
+ return parsed.recognized>=1&&externalTranscriptQuality(structured)>=baseline?structured:null;
 }

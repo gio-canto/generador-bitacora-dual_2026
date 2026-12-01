@@ -2,7 +2,7 @@ import { validSpecialEvent } from "../services/special-events.js";
 import { DEFAULTS, INHABIL_JUSTIFICATION } from "../data/defaults.js";
 import {isDifferentSigner} from "./signing.js";
 import { LIMBO_COMPANY } from "../services/delivery-registry.js";
-export const VERSION = "0.70.6";
+export const VERSION = "0.70.7";
 export const RELEASE = "Ajustes del reconocimiento de bitácoras externas";
 export const MAX_DAYS = 4;
 export const uid = () => crypto.randomUUID();
@@ -120,7 +120,7 @@ export function validateRecord(r, step) {
         if (!validTime(e.start)) errors[k + "start"] = "Indica la entrada.";
         if (!validTime(e.end) || e.end <= e.start)
           errors[k + "end"] = "La salida debe ser posterior a la entrada.";
-        required(k + "area", e.area, "el área", 150);
+        if(e.status==="laboral")required(k + "area", e.area, "el área", 150);
       }
       if (e.status !== "inhabil") {
         required(

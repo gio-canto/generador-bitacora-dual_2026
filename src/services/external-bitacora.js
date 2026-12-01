@@ -103,13 +103,16 @@ function lineField(lines,label){
 }
 function getName(lines){
  const labeled=lines.map(line=>String(line).match(/\bnombre\s*(?:completo\s*)?del\s*(?:alumno|estudiante)\s*[:\-]?\s*(.+)$/i)?.[1]).find(Boolean);
- const found=labeled||lineField(lines.filter(line=>!/\bnombre\s*de\s*la\s*empresa\b/i.test(line)),"(?:nombre(?: completo)?(?: del (?:alumno|estudiante))?|alumno\\s*\\(a\\)|alumno|estudiante|aprendiz)");
+ const header=lines.slice(0,35).filter(line=>!/\b(?:firma|actividades realizadas)\b/i.test(line));
+ const damagedLabel=header.map(line=>String(line).match(/^\s*(?:[\W\d]{0,5})(?:[a-záéíóúñ]{1,8}\s+){0,3}(?:del|de)\s*(?:alumno|estudiante)\s*:\s*([^\s].+)$/i)?.[1]).find(Boolean);
+ const found=labeled||damagedLabel||lineField(lines.filter(line=>!/\bnombre\s*de\s*la\s*empresa\b/i.test(line)),"(?:nombre(?: completo)?(?: del (?:alumno|estudiante))?|alumno\\s*\\(a\\)|alumno|estudiante|aprendiz)");
  if(!found||/^(?:de la empresa|empresa|de empresa)\s*:/i.test(found))return "";
  return found.replace(/\s+(?:grupo|semestre|especialidad)\s*:.*/i,"").trim().slice(0,120);
 }
 function getCompany(lines){
  const labeled=lines.map(line=>String(line).match(/\bnombre\s*de\s*la\s*empresa\s*[:\-]?\s*(.+)$/i)?.[1]).find(Boolean);
- return (labeled||lineField(lines,"(?:empresa|instituci[oó]n receptora|unidad econ[oó]mica|centro de trabajo|raz[oó]n social)")).trim().slice(0,160);
+ const damaged=lines.slice(0,35).map(line=>String(line).match(/^\s*(?:[\W\d]{0,5})(?:[a-záéíóúñ]{1,8}\s+){1,3}empresa\s*:\s*(\S.+)$/i)?.[1]).find(Boolean);
+ return (labeled||damaged||lineField(lines,"(?:empresa|instituci[oó]n receptora|unidad econ[oó]mica|centro de trabajo|raz[oó]n social)")).trim().slice(0,160);
 }
 /** Solo toma horas de celdas/etiquetas de horario, no de frases sobre actividades. */
 export function timeTextFromExternalSegment(lines){

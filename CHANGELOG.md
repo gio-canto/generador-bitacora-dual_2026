@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.7 · Ajustes del lector externo · 2026-12-01
+
+- Se mejora la lectura de tablas manuscritas y la conservación de lecturas incompletas.
+- Se corrige la presentación de eventos especiales en el Generador: sin sombreado ni horario impreso, con el nombre del evento en Área.
+
 ## 0.70.6 · Ajustes del lector externo · 2026-12-01
 
 - Se mejora la revisión visual de documentos externos.

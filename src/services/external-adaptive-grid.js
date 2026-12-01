@@ -142,7 +142,7 @@ export function adaptiveCellWords(blocks,quad){
  for(const word of words){let g=groups.at(-1);if(!g||Math.abs(word.y-g.y)>tol){g={y:word.y,words:[]};groups.push(g);}g.words.push(word);}
  return groups.map(g=>g.words.sort((a,b)=>a.x-b.x).map(w=>w.text).join(" ")).join("\n");
 }
-export function rectifyAdaptiveCell(canvas,quad,{scale=2,stripRules=false}={}){
+export function rectifyAdaptiveCell(canvas,quad,{scale=2,stripRules=false,localContrast=false}={}){
  if(!quad)return null;
  const width=Math.max(1,Math.round((length(quad[0],quad[1])+length(quad[3],quad[2]))/2)),height=Math.max(1,Math.round((length(quad[0],quad[3])+length(quad[1],quad[2]))/2));
  if(width<8||height<5)return null;
@@ -165,6 +165,18 @@ export function rectifyAdaptiveCell(canvas,quad,{scale=2,stripRules=false}={}){
  let seen=0,bg=255;for(let v=0;v<256;v++){seen+=hist[v];if(seen>=gray.length*.85){bg=v;break;}}
  const factor=255/Math.max(100,bg);
  for(let i=0;i<gray.length;i++)gray[i]=clamp(Math.round(gray[i]*factor),0,255);
+ if(localContrast){
+   // Per-band background estimate for shadows and paper folds; only darken existing ink.
+   const band=Math.max(12,Math.round(crop.height/30)),w=crop.width,h=crop.height;
+   for(let y0=0;y0<h;y0+=band){
+     const y1=Math.min(h,y0+band),counts=new Uint32Array(256);
+     for(let y=y0;y<y1;y++)for(let x=0;x<w;x++)counts[gray[y*w+x]]++;
+     let n=0,background=255;
+     for(let k=0;k<256;k++){n+=counts[k];if(n>=w*(y1-y0)*.85){background=k;break;}}
+     if(background<85)continue;
+     for(let y=y0;y<y1;y++)for(let x=0;x<w;x++){const i=y*w+x;gray[i]=clamp(Math.round(255-(background-gray[i])*1.65),0,255);}
+   }
+ }
  if(stripRules){
    const erase=[];for(let y=0;y<crop.height;y++){
      let dark=0;for(let x=0;x<crop.width;x++)if(gray[y*crop.width+x]<125)dark++;

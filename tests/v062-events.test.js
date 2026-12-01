@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {eventsForSchool,specialEventById,specialEventText,validSpecialEvent} from "../src/services/special-events.js";
+import {eventsForSchool,specialEventById,specialEventText,validSpecialEvent,bitacoraRowPresentation} from "../src/services/special-events.js";
 import {encodeWeekStatistics,decodeWeekStatistics,summarizeWeekStatistics} from "../src/services/matrix-statistics.js";
 import {createMatrixPayload,parseMatrixPayload,createWeek,createStudent,registerDelivery,sanitizeDeliveryState} from "../src/services/delivery-registry.js";
 import {buildManualStatistics,manualDaysFromStatistics} from "../src/services/manual-statistics.js";
@@ -81,16 +81,20 @@ describe("v0.62.0 · Data Matrix y PDF",()=>{
     expect(validateRecord(p,2)).toEqual({});
     const rows=buildPageModel(p).rows;
     expect(rows[1].label).toBe("EVENTO");
-    expect(rows[1].timeLines.length).toBeGreaterThan(0);
-    expect(rows[1].areaLines.flat().map(x=>x.text).join("")).toBe("Archivo");
+    expect(rows[1].timeLines).toEqual([]);
+    expect(rows[1].fill).toBeNull();
+    expect(rows[1].areaLines.flat().map(x=>x.text).join(" ").replace(/\s+/g," ")).toMatch(/Festival Académico/);
   });
-  it("muestra guiones y conserva el PDF sin horarios inventados en sin labores",()=>{
+  it("muestra evento sin sombreado, sin horario y con su nombre en área",()=>{
     const p=blankRecord();
     p.entries=[base[0],evento(),base[2],base[3]];
     const row=buildPageModel(p).rows[1];
     expect(row.label).toBe("EVENTO");
-    expect(row.timeLines.flat().map(x=>x.text).join("")).toBe("-");
-    expect(row.areaLines.flat().map(x=>x.text).join("")).toBe("-");
+    expect(row.timeLines).toEqual([]);
+    expect(row.fill).toBeNull();
+    expect(row.areaLines.flat().map(x=>x.text).join(" ").replace(/\s+/g," ")).toMatch(/Festival Académico/);
+    expect(buildPageModel(p).rows[2].fill).toBe("#e7e7e7");
+    expect(bitacoraRowPresentation({...evento(),eventId:"otros",eventName:"Encuentro de prueba"},true)).toMatchObject({label:"EVENTO",area:"Encuentro de prueba",fill:null,showTime:false});
   });
   it("preserva jornadas S6 en respaldo escolar",()=>{
     const student=createStudent({name:"Persona Prueba",specialty:"Programación",company:"COCYTIEG"});
