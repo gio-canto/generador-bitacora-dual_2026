@@ -175,7 +175,7 @@ function headerFields(texts,students){
  const candidates=texts.map(t=>extractExternalFields(t));
  const matched=candidates.map(c=>({c,id:suggestExternalStudent(c,students)})).filter(x=>x.id);
  const ids=[...new Set(matched.map(x=>x.id))];
- const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.find(x=>x.name)||{};
+ const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.filter(x=>x.name).sort((a,b)=>Math.min(4,b.name.trim().split(/\s+/).length)-Math.min(4,a.name.trim().split(/\s+/).length)||b.name.length-a.name.length)[0]||{};
  const known=new Set(students.map(s=>externalKey(s.company||"")).filter(Boolean));
  const companies=candidates.filter(c=>c.company).map(c=>resolveExternalCompany(c,students,ids.length===1?ids[0]:""));
  const supported=companies.filter(c=>["exact","alias_or_ocr"].includes(c.method)&&known.has(externalKey(c.company)));
@@ -220,6 +220,7 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
    }
    const resolved=resolveRuledAnchors(observations,weeks);
    anchors=boundRuledAnchors(resolved,physical);
+   for(const a of anchors.filter(x=>x.requiresReview))trace("adaptive.date_recovered",{row:a.row,date:a.date,evidence:a.rawDates,method:"calendar_partial",requiresReview:true});
    trace("adaptive.ruled_anchors",{observations,resolved,assigned:anchors});
    if(anchors.length<4){
      // Preserve independent evidence for manual review, but never assign ambiguous material to a date.

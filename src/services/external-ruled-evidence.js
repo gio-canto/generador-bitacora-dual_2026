@@ -14,7 +14,8 @@ export function resolveRuledAnchors(observations,weeks=[]){
  for(const start of periods){
    const dates=Array.from({length:4},(_,i)=>isoDay(start,i));
    const candidates=obs.flatMap(o=>{
-     const day=dates.findIndex(d=>o.date===d||o.date===Number(d.slice(8))+"/"+Number(d.slice(5,7)));
+     const partial=String(o.date).match(/^(\d{1,2})\/(\d{1,2})$/);
+     const day=dates.findIndex(d=>o.date===d||(partial&&Number(partial[1])===Number(d.slice(8))&&Number(partial[2])===Number(d.slice(5,7))));
      return day<0?[]:[{...o,date:dates[day],day,partial:o.date!==dates[day]}];
    });
    const selected=[];
