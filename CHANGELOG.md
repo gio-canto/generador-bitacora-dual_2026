@@ -1,5 +1,9 @@
 # Notas de versión
 
+## 0.70.7 · Ajustes del lector externo · 2026-12-01
+
+- Se mejora la lectura de tablas manuscritas y la conservación de lecturas incompletas.
+
 ## 0.70.6 · Ajustes del lector externo · 2026-12-01
 
 - Se mejora la revisión visual de documentos externos.
