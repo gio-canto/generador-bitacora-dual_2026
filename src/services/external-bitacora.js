@@ -152,7 +152,7 @@ function inferBasicExternalStatus(text,times={hours:""},activity=""){
 }
 const EVENT_ALIASES={
  festival:["festival academico","festival academico dgeti","festival academico dgti"],
- prototipos:["concurso nacional de prototipos","concurso de prototipos","prototipos y proyectos de emprendimiento","cnpype","concurso de conocimientos"],
+ prototipos:["concurso nacional de prototipos","concurso de prototipos","prototipos y proyectos de emprendimiento","cnpype"],
  enac:["enac","encuentro nacional de arte y cultura","encuentro de arte y cultura"],
  civico:["encuentro nacional civico","encuentro civico"],
  deportivo:["encuentro nacional deportivo","encuentro deportivo"],
@@ -162,7 +162,7 @@ const EVENT_ALIASES={
  acto_civico:["ceremonia civica","acto civico institucional"],
  representacion:["comision institucional","representacion institucional","representacion del plantel"],
  externo:["actividad academica externa"],
- otros:["evento especial","dia especial"]
+ otros:["evento especial","dia especial","concurso de conocimientos"]
 };
 const containsPhrase=(text,phrase)=>(" "+text+" ").includes(" "+externalKey(phrase)+" ");
 const explicitEventParticipation=/\b(?:participe|participamos|asisti|asistimos|acudi|acudimos|represente|representamos|competi|competimos|participacion|asistencia|representacion|concursante|competidor|competidora|evento especial|dia especial)\b/;
@@ -170,7 +170,7 @@ const notParticipation=/\b(?:no participe|no participamos|no asisti|no asistimos
 export function classifyExternalDay(text,times={hours:""},activity="",{school=""}={}){
  const source=String(text||""),work=externalKey(activity);
  // Calendar dates themselves are not evidence for an absence, holiday or event.
- const key=externalKey(source.replace(DATE_GLOBAL,"").replace(/^(?:fecha|dia|jornada)?\s*(?:martes|mi[eé]rcoles|jueves|viernes)\s*[,:\-]?\s*/gim,""));
+ const key=externalKey(source.replace(DATE_GLOBAL,"").replace(/^\s*(?:actividades(?: realizadas)?|estado|motivo|justificaci[oó]n)\s*:\s*/gim,"").replace(/^(?:fecha|dia|jornada)?\s*(?:martes|mi[eé]rcoles|jueves|viernes)\s*[,:\-]?\s*/gim,""));
  const hasHours=Number(times?.hours)>0&&!times?.ambiguous;
  const evidence=[];
  const explicitAbsence=/\b(?:no asisti|no pude asistir|no me presente|no acudi|no pude acudir|falte|inasistencia|ausencia del alumno|falta justificada|falta injustificada|no fui a (?:la empresa|trabajar|laborar))\b/.test(key)||/^(?:falta|ausencia)$/.test(key);
@@ -203,7 +203,7 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
    status="laboral";rule=hasHours?"valid_work_hours":"reported_work";
  }else if(!hasHours){
    // A standalone personal reason can establish absence only with a personal causal statement.
-   const reason=classifyReason("falta",key);
+   const reason=classifyReason("falta","motivo "+key);
    if(reason&&/^(?:cita medica|consulta medica|enfermedad|incapacidad medica|motivos personales|asuntos familiares|emergencia familiar|examen de admision|examen extraordinario|problemas de transporte)\b/.test(key)){
      status="falta";rule="standalone_absence_reason";
    }
@@ -213,12 +213,14 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
  }
  let reasonCode="0",eventPhase="no_aplica",eventDiscipline="No aplica",eventResult="";
  if(status==="falta"||status==="sin_labores"){
-   const reason=classifyReason(status,key);
+   // The causal clause is affirmative even when the attendance statement is negative.
+   const cause=key.match(/\b(?:por|debido a|a causa de|con motivo de)\s+(.+)$/)?.[1];
+   const reason=(cause&&classifyReason(status,"motivo "+cause))||classifyReason(status,"motivo "+key);
    if(reason){reasonCode=String(reason.code);evidence.push(reason.label);}
  }
  if(status==="evento"&&event){
    reasonCode=String(event.code);
-   const phases=["local","regional","estatal","nacional","internacional"].filter(phase=>new RegExp("\\b(?:fase|etapa|nivel)\\s+"+phase+"\\b").test(key)||new RegExp("\\b"+phase+"\\s*$").test(key));
+   const phases=["local","regional","estatal","nacional","internacional"].filter(phase=>new RegExp("\\b(?:fase|etapa|nivel)\\s+"+phase+"\\b").test(key)||[event.label,...(EVENT_ALIASES[event.id]||[])].some(alias=>containsPhrase(key,externalKey(alias)+" "+phase)));
    // "Nacional" in the official event name is not an event phase.
    if(phases.length===1&&event.phases.includes(phases[0]))eventPhase=phases[0];
    else if(!event.phases.includes("no_aplica")){needsReview=true;eventPhase="no_aplica";}

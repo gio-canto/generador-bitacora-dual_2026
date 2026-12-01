@@ -16,6 +16,8 @@ describe("Clasificación de jornadas externas",()=>{
    expect(classifyExternalDay("Realicé inventario",hours,"Realicé inventario").status).toBe("laboral");
    expect(classifyExternalDay("Se suspendieron las labores",hours).status).toBe("sin_labores");
    expect(classifyExternalDay("No participé en ENAC",none).status).not.toBe("evento");
+   expect(classifyExternalDay("Cita médica",none)).toMatchObject({status:"falta",reasonCode:"1"});
+   expect(classifyExternalDay("Participé en concurso de conocimientos fase local",hours)).toMatchObject({status:"evento",reasonCode:"63",eventPhase:"local"});
    expect(classifyExternalDay("20/11/2026",none).status).toBe("");
    expect(classifyExternalDay("Día festivo de la empresa",none).status).toBe("sin_labores");
    expect(classifyExternalDay("No se realizaron actividades en el laboratorio",hours).status).toBe("");
