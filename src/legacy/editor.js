@@ -1,4 +1,4 @@
-import {eventsForSchool,specialEventById,specialEventText,EVENT_PHASE_LABELS,validSpecialEvent} from "../services/special-events.js";
+import {eventsForSchool,specialEventById,specialEventText,EVENT_PHASE_LABELS,validSpecialEvent,specialEventTitle,bitacoraRowPresentation} from "../services/special-events.js";
 import { validDate, validTime, weekDates, waitingWeekEntries, LIMBO_DAY_DESCRIPTION } from "../domain/records.js";
 import {
   weekSetup,
@@ -60,7 +60,7 @@ export function startEditor() {
       sin_labores:
         "Selecciona «Sin labores» cuando por algún motivo no se realizaron actividades en tu empresa. No se usa cuando únicamente tú faltaste. Avisa a la directora de Vinculación y escribe la justificación correspondiente.",
       evento:
-        "Esta opción sirve para registrar la participación en concursos, encuentros, olimpiadas y otras actividades académicas, culturales, cívicas, deportivas o de representación del plantel. Indica el tipo de actividad, la fase, la disciplina y, si corresponde, el resultado obtenido. Completa el horario y el área de la jornada. La información se incluirá en tu bitácora y podrá consultarse en Registro Dual. Comunica tu participación a Vinculación y al responsable de tu formación.",
+        "Esta opción sirve para registrar la participación en concursos, encuentros, olimpiadas y otras actividades académicas, culturales, cívicas, deportivas o de representación del plantel. Indica el tipo de actividad, la fase, la disciplina y, si corresponde, el resultado obtenido. Captura el horario para el registro interno. El nombre del evento aparecerá automáticamente en Área; el PDF no imprimirá el horario. La información se incluirá en tu bitácora y podrá consultarse en Registro Dual. Comunica tu participación a Vinculación y al responsable de tu formación.",
       inhabil:
         "Selecciona «Día inhábil» única y exclusivamente cuando la suspensión de actividades esté contemplada en el calendario escolar oficial aplicable a Educación Dual (DGETI, CBTis, SEP o su calendario interno). Si la empresa no trabajó por otro motivo, utiliza «Sin labores».",
     };
@@ -743,7 +743,7 @@ export function startEditor() {
               "Completa entrada y salida. La salida debe ser después de la entrada.",
           };
         if (e.status === "evento" && !validSpecialEvent(e,$("#school").value))
-          return {ok:false,title:"Revisa el evento del día "+(i+1),message:"Selecciona el evento, su fase y la disciplina. En «Otros», indica el nombre del evento. Completa también el horario y el área."};
+          return {ok:false,title:"Revisa el evento del día "+(i+1),message:"Selecciona el evento, su fase y la disciplina. En «Otros», indica el nombre del evento. Completa el horario para el registro interno."};
         if (e.status === "inhabil") continue;
         const check = validateActivityText(e.activity);
         if (!check.ok)
@@ -957,7 +957,9 @@ export function startEditor() {
         const editingCustom = !!companyAreas.length &&
           (areaMode === "custom" || (areaMode !== "select" && savedCustomArea));
         const areaSelectValue = savedCustomArea ? AREA_SAVED_OTHER : (e.area || "");
-        const areaControl = !companyAreas.length
+        const areaControl = e.status==="evento"
+          ? `<input id="day-area-${i}" data-event-area="${i}" value="${escapeHtml(specialEventTitle(e))}" readonly aria-label="Área del evento">`
+          : !companyAreas.length
           ? `<input id="day-area-${i}" data-index="${i}" data-key="area" value="${escapeHtml(e.area)}" maxlength="150" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}>`
           : editingCustom
             ? `<div class="area-picker-control"><input class="area-custom-value" id="day-area-${i}" data-index="${i}" data-key="area" value="${escapeHtml(e.area)}" maxlength="150" placeholder="Escribe el área" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}><button type="button" class="area-picker-back" data-area-options="${i}" title="Ver áreas disponibles" aria-label="Ver áreas disponibles" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}>⌄</button></div>`
@@ -980,7 +982,7 @@ export function startEditor() {
           ["falta", "sin_labores"].includes(e.status)
             ? `<div class="absence-reason"><div class="absence-reason-head"><label for="absenceReason-${i}">Motivo frecuente</label><span>Opcional</span></div><select id="absenceReason-${i}" data-absence-reason="${i}"><option value="">Selecciona un motivo para usarlo como base…</option>${absenceReasonOptions}</select><small>El texto se colocará en la justificación y podrás modificarlo libremente.</small><small data-reason-detection="${i}" aria-live="polite"></small></div>`
             : "";
-        card.innerHTML = `<div class="day-grid"><div class="field"><label>Fecha</label><input data-index="${i}" data-key="date" type="date" value="${escapeHtml(e.date)}"></div><div class="field"><label>Tipo de día</label><select data-index="${i}" data-key="status"><option value="laboral" ${e.status === "laboral" ? "selected" : ""}>Con labores</option><option value="sin_labores" ${e.status === "sin_labores" ? "selected" : ""}>Sin labores</option><option value="inhabil" ${e.status === "inhabil" ? "selected" : ""}>Día inhábil</option><option value="falta" ${e.status === "falta" ? "selected" : ""}>Falta</option><option value="evento" ${e.status === "evento" ? "selected" : ""}>Evento especial</option></select></div><div class="field"><label>Entrada</label><input data-index="${i}" data-key="start" type="time" value="${escapeHtml(e.start)}" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}></div><div class="field"><label>Salida</label><input data-index="${i}" data-key="end" type="time" value="${escapeHtml(e.end)}" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}></div><div class="field"><div class="day-area-label"><label for="day-area-${i}">Área</label>${!companyAreas.length ? `<button type="button" class="day-area-week" data-area-week="${i}" title="Aplicar esta área a toda la semana" aria-label="Aplicar esta área a toda la semana" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}>Semana</button>` : ""}</div>${areaControl}</div><button class="icon-btn" data-delete="${i}" title="Eliminar día">×</button></div><div class="field" style="margin-top:9px">${absenceReasonControl}<label>${activityLabel}</label><textarea lang="es" spellcheck="true" data-index="${i}" data-key="activity" maxlength="${ACTIVITY_LIMIT}" placeholder="${escapeHtml(activityPlaceholder)}" ${e.status === "inhabil" ? "disabled" : ""}>${escapeHtml(e.activity)}</textarea><button type="button" class="btn spelling-trigger" data-spellcheck ${e.status === "inhabil" ? "disabled" : ""}>Revisar ortografía</button><div class="counter"><span class="line-budget" data-lines="${i}">Calculando…</span></div></div>`;
+        card.innerHTML = `<div class="day-grid"><div class="field"><label>Fecha</label><input data-index="${i}" data-key="date" type="date" value="${escapeHtml(e.date)}"></div><div class="field"><label>Tipo de día</label><select data-index="${i}" data-key="status"><option value="laboral" ${e.status === "laboral" ? "selected" : ""}>Con labores</option><option value="sin_labores" ${e.status === "sin_labores" ? "selected" : ""}>Sin labores</option><option value="inhabil" ${e.status === "inhabil" ? "selected" : ""}>Día inhábil</option><option value="falta" ${e.status === "falta" ? "selected" : ""}>Falta</option><option value="evento" ${e.status === "evento" ? "selected" : ""}>Evento especial</option></select></div><div class="field"><label>Entrada</label><input data-index="${i}" data-key="start" type="time" value="${escapeHtml(e.start)}" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}></div><div class="field"><label>Salida</label><input data-index="${i}" data-key="end" type="time" value="${escapeHtml(e.end)}" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}></div><div class="field"><div class="day-area-label"><label for="day-area-${i}">Área</label>${e.status!=="evento"&&!companyAreas.length ? `<button type="button" class="day-area-week" data-area-week="${i}" title="Aplicar esta área a toda la semana" aria-label="Aplicar esta área a toda la semana" ${e.status !== "laboral" && !(e.status === "evento" && e.eventMode === "con") ? "disabled" : ""}>Semana</button>` : ""}</div>${areaControl}</div><button class="icon-btn" data-delete="${i}" title="Eliminar día">×</button></div><div class="field" style="margin-top:9px">${absenceReasonControl}<label>${activityLabel}</label><textarea lang="es" spellcheck="true" data-index="${i}" data-key="activity" maxlength="${ACTIVITY_LIMIT}" placeholder="${escapeHtml(activityPlaceholder)}" ${e.status === "inhabil" ? "disabled" : ""}>${escapeHtml(e.activity)}</textarea><button type="button" class="btn spelling-trigger" data-spellcheck ${e.status === "inhabil" ? "disabled" : ""}>Revisar ortografía</button><div class="counter"><span class="line-budget" data-lines="${i}">Calculando…</span></div></div>`;
         host.appendChild(card);
         addSpecialEventFields(card,e,i);
         updateReasonIndicator(host, i);
@@ -1135,6 +1137,8 @@ export function startEditor() {
           if(input.tagName==="INPUT"){
             const area=host.querySelector('textarea[data-index="'+i+'"][data-key="activity"]');
             if(area)area.value=e.activity||"";
+            const eventArea=host.querySelector('[data-event-area="'+i+'"]');
+            if(eventArea)eventArea.value=specialEventTitle(e);
           }else renderDays();
           markDirty();
           updatePreview();
@@ -2161,17 +2165,10 @@ export function startEditor() {
         maxBottom = layout.signatures.y - 5,
         on = $("#markdown").checked,
         rows = entries.map((e) => {
-          const st = e.status || "laboral",
-            special = st !== "laboral",
-            label =
-              isWaitingForCompany() ? "EN ESPERA DE REUBICACIÓN"
-                : st === "sin_labores"
-                ? "SIN LABORES"
-                : st === "inhabil"
-                  ? "DÍA INHÁBIL"
-                  : st === "falta"
-                    ? "FALTA"
-                    : "",
+          const presentation=bitacoraRowPresentation(e,isWaitingForCompany()),
+            st=presentation.status,
+            special=st!=="laboral",
+            label=presentation.label,
             dateLines = wrapPlain(
               formatDate(e.date),
               widths[0] - 2.6,
@@ -2189,16 +2186,14 @@ export function startEditor() {
                   ),
                 ]
               : wrapStyled(e.activity, widths[1] - 3.2, sizes.activity, on),
-            timeLines = special
+            timeLines = presentation.event ? [] : !presentation.showTime
               ? wrapPlain("-", widths[2] - 2.6, sizes.other)
               : wrapPlain(
                   formatTime(e.start) + " - " + formatTime(e.end),
                   widths[2] - 2.6,
                   sizes.other,
                 ),
-            areaLines = special
-              ? wrapPlain("-", widths[3] - 3.2, sizes.other)
-              : wrapPlain(e.area, widths[3] - 3.2, sizes.other),
+            areaLines = wrapPlain(presentation.area, widths[3] - 3.2, sizes.other),
             h = Math.max(
               10.5,
               dateLines.length * 3.65 + 3,
@@ -2210,6 +2205,7 @@ export function startEditor() {
             e,
             st,
             special,
+            fill:presentation.fill,
             label,
             dateLines,
             activityLines,
@@ -2502,7 +2498,7 @@ export function startEditor() {
           y,
           t.w,
           r.h,
-          r.special ? "#e7e7e7" : null,
+          r.fill,
           "#333",
           0.22,
           p,
@@ -2517,7 +2513,7 @@ export function startEditor() {
           3.65,
           p,
         );
-        r.special
+        r.special && r.st !== "evento"
           ? centered(
               c,
               r.activityLines,

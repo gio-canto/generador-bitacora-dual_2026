@@ -120,7 +120,7 @@ export function validateRecord(r, step) {
         if (!validTime(e.start)) errors[k + "start"] = "Indica la entrada.";
         if (!validTime(e.end) || e.end <= e.start)
           errors[k + "end"] = "La salida debe ser posterior a la entrada.";
-        required(k + "area", e.area, "el área", 150);
+        if(e.status==="laboral")required(k + "area", e.area, "el área", 150);
       }
       if (e.status !== "inhabil") {
         required(

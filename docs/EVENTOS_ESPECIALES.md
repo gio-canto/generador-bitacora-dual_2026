@@ -1,16 +1,16 @@
-# Eventos especiales · versión 0.62.2
+# Eventos especiales · versión 0.70.7
 
 ## Uso
 
 El estado **Evento especial** permite capturar Evento → Fase → Disciplina → Lugar o resultado obtenido (opcional) y editar la descripción. La advertencia indica para qué participaciones se utiliza esta opción: concursos, encuentros, olimpiadas y actividades académicas, culturales, cívicas, deportivas o de representación institucional. No reemplaza ni cambia el comportamiento de «Falta», «Sin labores» o «Día inhábil».
 
-**Modalidad única en nuevas capturas:** las jornadas especiales se registran internamente como «Con labores», sin selector adicional. Se solicitan entrada, salida y área, como en una jornada ordinaria. El PDF mantiene la etiqueta **EVENTO**, no «Con labores», y muestra las horas capturadas.
+**Modalidad única en nuevas capturas:** las jornadas especiales se registran internamente como «Con labores», sin selector adicional. Se solicitan entrada y salida para las estadísticas internas. El área se muestra automáticamente con el nombre del evento. El PDF mantiene la etiqueta **EVENTO**, sin sombreado y con la celda de horarios vacía.
 
 Los registros históricos de eventos con la antigua modalidad «Sin labores» continúan siendo legibles, sin reclasificación automática. Las horas registradas deben corresponder a la jornada realizada; el registro no representa por sí mismo una autorización administrativa de horas.
 
 El campo «Lugar o resultado obtenido» aparece en todos los eventos y muestra el ejemplo «1.er lugar, finalista o participación». Puede dejarse vacío. Cuando se captura, se añade al texto sugerido como «Resultado obtenido: ...» y aparece en la actividad del PDF; el alumno conserva la posibilidad de editar manualmente la descripción.
 
-El PDF imprime únicamente **EVENTO** como encabezado de la celda de actividades y no aplica fondo gris. Los eventos no se suman a las faltas. El aviso del Generador pide informar a Vinculación y al responsable correspondiente, sin dar por acreditada una autorización institucional.
+El PDF imprime **EVENTO** como encabezado de la celda de actividades, alinea la descripción como una jornada normal, no aplica fondo gris, deja el horario vacío y coloca el nombre del evento (incluido el nombre personalizado en «Otros») en Área. Los eventos no se suman a las faltas. El aviso del Generador pide informar a Vinculación y al responsable correspondiente, sin dar por acreditada una autorización institucional.
 
 ## Archivo JSON y visibilidad por plantel
 
