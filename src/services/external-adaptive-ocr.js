@@ -1,4 +1,4 @@
-import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent,suggestExternalCompany,externalKey} from "./external-bitacora.js";
+import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent,suggestExternalCompany,externalKey,classifyExternalDay} from "./external-bitacora.js";
 import {detectAdaptiveExternalGrid,adaptiveCellQuad,adaptiveCellWords,rectifyAdaptiveCell,adaptiveCellHasInk} from "./external-adaptive-grid.js";
 import {makeExternalTableTranscript} from "./external-table-layout.js";
 import {externalTranscriptQuality} from "./external-merge.js";
@@ -178,6 +178,15 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
      if(date)anchors.push({row,date});
    }
    anchors=anchors.filter((a,i)=>!i||a.date!==anchors[i-1].date);
+   const dated=anchors.filter(a=>/^\d{4}-/.test(a.date));
+   const plausible=dated.filter(a=>weeks.some(w=>a.date>=w.startDate&&a.date<=w.endDate));
+   const startOf=date=>shiftDate(date,-(new Date(date+"T12:00:00Z").getUTCDay()-2));
+   const groups=new Set(dated.map(a=>startOf(a.date)));
+   if(groups.size>1){
+     const supported=new Set(plausible.map(a=>startOf(a.date)));
+     if(supported.size===1){const start=[...supported][0];const rejected=anchors.filter(a=>/^\d{4}-/.test(a.date)&&startOf(a.date)!==start);trace("adaptive.date_conflicts",{rejected});anchors=anchors.filter(a=>!rejected.includes(a));}
+     else {trace("adaptive.rejected",{reason:"inconsistent_date_periods",anchors});return null;}
+   }
    if(anchors.length>4){trace("adaptive.rejected",{reason:"too_many_date_anchors",anchors});return null;}
    anchors=anchors.map((a,i)=>({...a,end:anchors[i+1]?.row??Math.min(physical,a.row+12)}));
  }
@@ -201,12 +210,17 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
      if(pieces.length)time=chooseHours([...timeValues,pieces.join("\n")]);
      if(!time){const whole=await read(2,a.row,a.end,"hours",true);time=chooseHours([...timeValues,whole]);}
    }else if(!time){const crop=await read(2,a.row,a.end,"hours");time=chooseHours([...timeValues,crop]);}
+   // Numeric whitelists cannot recover notes such as "Falta" or "Sin labores".
+   const scheduleNotes=[...timeValues];
+   if(!time){const note=await read(2,a.row,a.end,"text",grid.format==="ruled");if(note)scheduleNotes.push(note);}
    let activity=values(1,a.row,a.end).sort((x,y)=>y.length-x.length)[0]||"";
    const extra=await read(1,a.row,a.end,"text",grid.format==="ruled");
    if(extra&&extra.length>=activity.length*.65)activity=extra;
    activity=activity.replace(/(?:^|\s)[|]+(?=\s|$)/g," ").trim();
+   const note=scheduleNotes.find(value=>["falta","sin_labores","inhabil","evento"].includes(classifyExternalDay(value,{hours:""},value).status));
+   if(note&&!activity.includes(note))activity=[activity,note].filter(Boolean).join("\n");
    rows.push({date:a.date,time,activity,dateSource:a.dateSource||"ocr",requiresReview:!!a.requiresReview});
-   trace("adaptive.jornada",{anchor:a,timeValues,time,activity});
+   trace("adaptive.jornada",{anchor:a,timeValues,scheduleNotes,time,activity,classification:classifyExternalDay(activity,timesFromExternal(time),activity)});
  }
  const y=Math.max(0,Math.min(grid.header.y*grid.sy,canvas.height*.55)-5);
  const headerQuad=[{x:0,y:canvas.height*.08},{x:canvas.width,y:canvas.height*.08},{x:canvas.width,y},{x:0,y}];

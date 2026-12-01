@@ -55,7 +55,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
      let changed=false;
      const updated=previous.map(document=>{
        if(document.state!=="ready"||document.form?.weekId)return document;
-       const analysis=analyzeExternalDocument(document.text,weeks);
+       const analysis=analyzeExternalDocument(document.text,weeks,undefined,{school});
        if(!analysis.weekId)return document;
        const week=weeks.find(x=>x.id===analysis.weekId);
        const days=document.form.days.map((day,i)=>
@@ -129,7 +129,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
            }
            const documentTrace=[];
            const log=(stage,details)=>documentTrace.push({stage,details});
-           const analysis=analyzeExternalDocument(doc.text,weeks,log);
+           const analysis=analyzeExternalDocument(doc.text,weeks,log,{school});
            const {extracted,weekId,proposedWeek}=analysis;
            const studentId=suggestExternalStudent(extracted,students,log);
            const learned=applyExternalLearning(extracted,learningExamples,studentId);
@@ -167,7 +167,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const chooseWeek=id=>{
    const week=weeks.find(x=>x.id===id);
    const parsed=week?extractExternalFields(item.text,{
-     referenceYear:Number(week.startDate.slice(0,4))}):null;
+     referenceYear:Number(week.startDate.slice(0,4)),school}):null;
    const days=item.form.days.map((day,i)=>!day.detected&&parsed?.days[i]?.detected?
      parsed.days[i]:{...day,date:day.date||parsed?.days[i]?.date||""});
    updateForm({weekId:id,days:alignExternalDaysToWeek(days,week)});
@@ -191,7 +191,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
    updateForm({days});
  };
  const reanalyze=()=>{
-   const analysis=analyzeExternalDocument(item.text,weeks);
+   const analysis=analyzeExternalDocument(item.text,weeks,undefined,{school});
    const selectedYear=weeks.find(week=>week.id===item.form.weekId)?.startDate?.slice(0,4);
    const extracted=selectedYear?extractExternalFields(item.text,{referenceYear:Number(selectedYear)}):analysis.extracted;
    const learned=applyExternalLearning(extracted,learningExamples,item.form.studentId);

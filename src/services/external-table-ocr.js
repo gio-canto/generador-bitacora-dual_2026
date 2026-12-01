@@ -1,5 +1,5 @@
 import {adaptiveExternalTableText} from "./external-adaptive-ocr.js";
-import {extractExternalFields,dateFromExternal,timesFromExternal,DATE_GLOBAL} from "./external-bitacora.js";
+import {extractExternalFields,dateFromExternal,timesFromExternal,DATE_GLOBAL,classifyExternalDay} from "./external-bitacora.js";
 import {detectFourDayTable,tableCellRect,textFromTableCell,makeExternalTableTranscript} from "./external-table-layout.js";
 
 /** Las coordenadas de las celdas están en píxeles de canvas, nunca en puntos PDF. */
@@ -26,7 +26,7 @@ async function readCell(worker,canvas,rect,kind,trace=()=>{}){
  try{
    if(typeof worker.setParameters==="function"){
      await worker.setParameters({
-       tessedit_char_whitelist:kind==="hours"?"0123456789aApPmM:.,- /":"0123456789/-.",
+       tessedit_char_whitelist:kind==="hours"?"0123456789aApPmM:.,- /":kind==="text"?"":"0123456789/-.",
        tessedit_pageseg_mode:"6",
      });
      configured=true;
@@ -62,7 +62,7 @@ export async function spatialExternalTableText(worker,canvas,recognized,{onProgr
    onProgress({stage:"table",row:row+1,rows:4});
    let date=textFromTableCell(blocks,grid,0,row);
    let time=textFromTableCell(blocks,grid,2,row);
-   const activity=textFromTableCell(blocks,grid,1,row);
+   let activity=textFromTableCell(blocks,grid,1,row);
    const area=textFromTableCell(blocks,grid,3,row);
    const original={date,time,activity,area};
    const cellTrace=(stage,details)=>trace(stage,{row,...details});
@@ -77,6 +77,9 @@ export async function spatialExternalTableText(worker,canvas,recognized,{onProgr
        const corrected=await readCell(worker,canvas,tableCellRect(grid,2,row),"hours",cellTrace);
        if(validTimeCell(corrected)||timesFromExternal(corrected).start)time=corrected;
      }catch(error){cellTrace("table.cell_error",{message:String(error?.message||error)});if(signal?.aborted)throw error;}
+   }
+   if(!timesFromExternal(time).hours){
+     try{const note=await readCell(worker,canvas,tableCellRect(grid,2,row),"text",cellTrace);if(["falta","sin_labores","inhabil","evento"].includes(classifyExternalDay(note,{hours:""},note).status))activity=[activity,note].filter(Boolean).join("\n");}catch(error){if(signal?.aborted)throw error;cellTrace("table.cell_error",{message:String(error?.message||error)});}
    }
    rows.push({date:parsedDate(date),time,activity,area});
    cellTrace("table.row",{original,selected:{date,time,activity,area},parsed:rows.at(-1),cells:[0,1,2,3].map(c=>tableCellRect(grid,c,row))});

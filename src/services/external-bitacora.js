@@ -1,3 +1,5 @@
+import {classifyReason} from "./reason-classifier.js";
+import {eventsForSchool,specialEventByCode} from "./special-events.js";
 /**
  * Extracción conservadora de campos de bitácoras externas.
  * No inventa jornadas ni fechas. El responsable valida todo antes de registrar.
@@ -134,10 +136,10 @@ function activityFromChunk(lines){
     .join(" ")).slice(0,900);
 }
 /** Estados normalizados de escritos impresos o manuscritos (sin distinguir acentos). */
-export function inferExternalStatus(text,times={hours:""},activity=""){
+function inferBasicExternalStatus(text,times={hours:""},activity=""){
  const key=externalKey(text),work=externalKey(activity);
  if(/\b(?:no asisti|no me presente|inasistencia|falta(?:\s+(?:justificada|injustificada))?)\b/.test(key)&&
-   !/\bfalta de (?:material|equipo|tiempo|herramientas|personal)\b/.test(key))return "falta";
+   !/\bfalta de\b/.test(key))return "falta";
  if(/\b(?:dia inhabil|dia festivo|descanso oficial|asueto|feriado)\b/.test(key))return "inhabil";
  const closed=/\b(?:sin labores|no hubo labores|no hay labores|sin actividad laboral|sin actividades laborales|suspension (?:de|por) (?:las )?(?:labores|actividades)|labores suspendidas|actividades suspendidas|se suspendieron (?:las )?(?:labores|actividades)|se cancelaron (?:las )?(?:labores|actividades)|no se laboro|no laboramos|no hubo jornada|no se trabajo|no trabajamos|no tuvimos labores|sin trabajo por calendario)\b/.test(key);
  if(closed)return "sin_labores";
@@ -148,9 +150,94 @@ export function inferExternalStatus(text,times={hours:""},activity=""){
  if(times?.hours||/\b(?:actividades realizadas|realizamos|trabajamos|elaboracion|captura|registro|archivo|organizacion|revision|participamos|desarrollamos|asistimos|preparamos|realice|realizo)\b/.test(work))return "laboral";
  return "";
 }
+const EVENT_ALIASES={
+ festival:["festival academico","festival academico dgeti","festival academico dgti"],
+ prototipos:["concurso nacional de prototipos","concurso de prototipos","prototipos y proyectos de emprendimiento","cnpype","concurso de conocimientos"],
+ enac:["enac","encuentro nacional de arte y cultura","encuentro de arte y cultura"],
+ civico:["encuentro nacional civico","encuentro civico"],
+ deportivo:["encuentro nacional deportivo","encuentro deportivo"],
+ olimpiada_matematicas:["olimpiada mexicana de matematicas"],
+ olimpiada_informatica:["olimpiada mexicana de informatica"],
+ feria_ciencia:["feria cientifica y tecnologica","feria de ciencias"],
+ acto_civico:["ceremonia civica","acto civico institucional"],
+ representacion:["comision institucional","representacion institucional","representacion del plantel"],
+ externo:["actividad academica externa"],
+ otros:["evento especial","dia especial"]
+};
+const containsPhrase=(text,phrase)=>(" "+text+" ").includes(" "+externalKey(phrase)+" ");
+const explicitEventParticipation=/\b(?:participe|participamos|asisti|asistimos|acudi|acudimos|represente|representamos|competi|competimos|participacion|asistencia|representacion|concursante|competidor|competidora|evento especial|dia especial)\b/;
+const notParticipation=/\b(?:no participe|no participamos|no asisti|no asistimos|no acudi|no acudio|no participe en|evento cancelado|se cancelo el evento|no se llevo a cabo|no hubo evento|se suspendio el evento|no hubo participacion)\b/;
+export function classifyExternalDay(text,times={hours:""},activity="",{school=""}={}){
+ const source=String(text||""),work=externalKey(activity);
+ // Calendar dates themselves are not evidence for an absence, holiday or event.
+ const key=externalKey(source.replace(DATE_GLOBAL,"").replace(/^(?:fecha|dia|jornada)?\s*(?:martes|mi[eé]rcoles|jueves|viernes)\s*[,:\-]?\s*/gim,""));
+ const hasHours=Number(times?.hours)>0&&!times?.ambiguous;
+ const evidence=[];
+ const explicitAbsence=/\b(?:no asisti|no pude asistir|no me presente|no acudi|no pude acudir|falte|inasistencia|ausencia del alumno|falta justificada|falta injustificada|no fui a (?:la empresa|trabajar|laborar))\b/.test(key)||/^(?:falta|ausencia)$/.test(key);
+ const suspension=/\b(?:empresa cerrada|la empresa (?:cerro|no abrio|suspendio|cancelo)|no abrio la empresa|nos (?:indicaron|pidieron|dijeron) (?:que )?no (?:asistir|asistieramos|ir|fueramos|presentarnos)|nos dieron (?:el dia libre|descanso)|no (?:nos )?asignaron (?:trabajo|actividades)|no habia actividades programadas|no se programaron actividades|sin actividades asignadas)\b/.test(key);
+ const local=/\b(?:en el laboratorio|en la sala|en el area|en el departamento|en el salon)\b/.test(key);
+ const internalHoliday=/\b(?:dia festivo de la empresa|festivo interno|descanso de la empresa|descanso del calendario laboral)\b/.test(key);
+ const base=inferBasicExternalStatus(source,times,activity);
+ const candidates=eventsForSchool(school).filter(ev=>ev.id!=="otros"&&
+   [ev.label,...(EVENT_ALIASES[ev.id]||[])].some(a=>containsPhrase(key,a)));
+ const eventContext=explicitEventParticipation.test(key)||(!hasHours&&/^(?:festival academico|concurso (?:nacional de prototipos|de prototipos|de conocimientos)|enac|encuentro (?:nacional )?(?:de arte y cultura|civico|deportivo)|olimpiada mexicana de (?:matematicas|informatica))\b/.test(key));
+ const explicitOther=EVENT_ALIASES.otros.some(a=>containsPhrase(key,a));
+ const reportedWork=/\b(?:realice|realizamos|trabaje|trabajamos|lleve a cabo|elabore|elaboramos|archive|archivamos|controle|capturamos|registre|registramos|control de inventario|envio de correos|orden de expedientes|limpieza de almacen|facturas|conciliacion de cortes|clasificar y ordenar|captura de datos|atencion a clientes)\b/.test(work);
+ let status="",event=null,needsReview=false,rule="insufficient_evidence";
+ if(!notParticipation.test(key)&&eventContext&&(candidates.length||explicitOther)){
+   if(candidates.length>1){needsReview=true;rule="ambiguous_event";}
+   else {
+     event=candidates[0]||specialEventByCode(63);
+     status="evento";rule="event_participation";evidence.push(event.label);
+   }
+ }else if((base==="sin_labores"||suspension||internalHoliday)&&!local){
+   status="sin_labores";rule="operational_suspension";
+   if(explicitAbsence&&!suspension&&!internalHoliday){status="";needsReview=true;rule="conflicting_absence_and_suspension";}
+ }else if(base==="inhabil"&&!internalHoliday){
+   status="inhabil";rule="explicit_nonworking_day";
+ }else if(explicitAbsence||base==="falta"&&/\bfalta\b/.test(key)&&!/\bfalta de\b/.test(key)&&!/\b(?:falto|falta) (?:el|la|un|una) (?:supervisor|encargado|responsable|personal)\b/.test(key)){
+   status="falta";rule="explicit_absence";
+ }else if(local&&/\b(?:no se realizaron actividades|no hubo actividades)\b/.test(key)){
+   needsReview=true;rule="localized_suspension";
+ }else if(hasHours||base==="laboral"||reportedWork){
+   status="laboral";rule=hasHours?"valid_work_hours":"reported_work";
+ }else if(!hasHours){
+   // A standalone personal reason can establish absence only with a personal causal statement.
+   const reason=classifyReason("falta",key);
+   if(reason&&/^(?:cita medica|consulta medica|enfermedad|incapacidad medica|motivos personales|asuntos familiares|emergencia familiar|examen de admision|examen extraordinario|problemas de transporte)\b/.test(key)){
+     status="falta";rule="standalone_absence_reason";
+   }
+ }
+ if(["falta","sin_labores","inhabil"].includes(status)&&hasHours&&reportedWork){
+   status="";needsReview=true;rule="conflicting_work_and_nonworking_evidence";
+ }
+ let reasonCode="0",eventPhase="no_aplica",eventDiscipline="No aplica",eventResult="";
+ if(status==="falta"||status==="sin_labores"){
+   const reason=classifyReason(status,key);
+   if(reason){reasonCode=String(reason.code);evidence.push(reason.label);}
+ }
+ if(status==="evento"&&event){
+   reasonCode=String(event.code);
+   const phases=["local","regional","estatal","nacional","internacional"].filter(phase=>new RegExp("\\b(?:fase|etapa|nivel)\\s+"+phase+"\\b").test(key)||new RegExp("\\b"+phase+"\\s*$").test(key));
+   // "Nacional" in the official event name is not an event phase.
+   if(phases.length===1&&event.phases.includes(phases[0]))eventPhase=phases[0];
+   else if(!event.phases.includes("no_aplica")){needsReview=true;eventPhase="no_aplica";}
+   else if(phases.length)needsReview=true;
+   const disciplines=event.disciplines.filter(x=>x!=="No aplica"&&containsPhrase(key,x));
+   if(disciplines.length===1)eventDiscipline=disciplines[0];
+   else if(disciplines.length>1)needsReview=true;
+   eventResult=(source.match(/(?:resultado(?: obtenido)?|puesto obtenido|lugar obtenido)\s*:\s*([^\n]+)/i)?.[1]||source.match(/\b(?:primer|primero|segundo|tercer|tercero|cuarto|quinto|\d+(?:er|ro|do|to|[.º°])?)\s+lugar\b/i)?.[0]||"").trim().slice(0,120);
+ }
+ if(status==="laboral"||status==="evento")needsReview=needsReview||!hasHours;
+ if(!status)needsReview=true;
+ return {status,reasonCode,eventPhase,eventDiscipline,eventMode:"con",eventResult,needsReview,rule,evidence};
+}
+export function inferExternalStatus(text,times={hours:""},activity=""){
+ return classifyExternalDay(text,times,activity).status;
+}
 function emptyDay(){return {status:"",hours:"",timeBlocks:[],needsReview:false,reasonCode:"0",eventPhase:"no_aplica",eventDiscipline:"No aplica",eventMode:"con",eventResult:"",date:"",start:"",end:"",area:"",activity:"",detected:false};}
 /** Año de contexto: solo cuando lo sustenta una semana identificada; no se deduce del reloj del equipo. */
-export function extractExternalFields(raw,{referenceYear=null,trace}={}){
+export function extractExternalFields(raw,{referenceYear=null,trace,school=""}={}){
  const text=String(raw||"").replace(/\r/g,"").slice(0,EXTERNAL_TEXT_LIMIT);
  const lines=text.split(/\n/).map(externalClean).filter(Boolean);
  const days=Array.from({length:4},emptyDay);
@@ -200,15 +287,15 @@ export function extractExternalFields(raw,{referenceYear=null,trace}={}){
    const times=timesFromExternal(timeText);
    const area=lineField(seg.lines,"(?:[aá]rea|departamento|secci[oó]n)");
    const activity=activityFromChunk(seg.lines);
-   const status=inferExternalStatus(all,times,activity);
-   const uncertainStatus=status===""&&/\b(?:no se realizaron actividades|no hubo actividades|sin actividades asignadas)\b/.test(externalKey(all));
+   const classification=classifyExternalDay(all,times,activity,{school});
+   const {status}=classification;
    const nonWorking=["falta","sin_labores","inhabil"].includes(status);
    days[seg.index]={...days[seg.index],date,
      start:nonWorking?"":times.start,end:nonWorking?"":times.end,
      hours:nonWorking?"":times.hours,area,activity,
-     timeBlocks:times.blocks,needsReview:Boolean(uncertainStatus||(!nonWorking&&times.ambiguous)),
+     timeBlocks:times.blocks,...classification,
      status,detected:true};
-   trace?.("parser.day",{segment:seg,timeText,times,status,output:days[seg.index]});
+   trace?.("parser.day",{segment:seg,timeText,times,status,classification,output:days[seg.index]});
  }
  trace?.("parser.context",{referenceYear,contextYear,candidateYears,explicitDates,uncertainShortDates,segments});
  const recognized=days.filter(day=>day.detected).length;
@@ -223,7 +310,7 @@ export function extractExternalFields(raw,{referenceYear=null,trace}={}){
  if(days.some(day=>day.detected&&!day.hours&&day.status!=="inhabil"&&day.status!=="falta"&&day.status!=="sin_labores"))
    warnings.push("Algunas jornadas no tienen horarios legibles.");
  if(days.some(day=>day.needsReview))
-   warnings.push("Hay horarios con varios tramos o actividades suspendidas que requieren confirmar el estado y las horas.");
+   warnings.push("Hay jornadas con estado, motivo, evento u horario pendiente de revisión.");
  return {name:getName(lines),company:getCompany(lines),dates:[...new Set(allDates)],days,warnings,recognized,text};
 }
 
@@ -349,12 +436,12 @@ export function suggestExternalWeek(extracted,weeks=[]){
  return matched.length===1?matched[0].id:"";
 }
 /** Una misma lectura se evalúa primero sin hipótesis y después con el año de una semana única. */
-export function analyzeExternalDocument(raw,weeks=[],trace){
- const preliminary=extractExternalFields(raw,{trace});
+export function analyzeExternalDocument(raw,weeks=[],trace,{school=""}={}){
+ const preliminary=extractExternalFields(raw,{trace,school});
  const suggestedWeek=suggestExternalWeek(preliminary,weeks);
  const week=weeks.find(candidate=>candidate.id===suggestedWeek);
  const year=week?Number(week.startDate.slice(0,4)):null;
- const extracted=year?extractExternalFields(raw,{referenceYear:year,trace}):preliminary;
+ const extracted=year?extractExternalFields(raw,{referenceYear:year,trace,school}):preliminary;
  const verified=suggestExternalWeek(extracted,weeks);
  trace?.("week.selection",{dates:extracted.dates,suggestedWeek,verified,year,candidates:weeks.filter(w=>w.id===suggestedWeek||w.id===verified||extracted.dates.some(d=>d>=w.startDate&&d<=w.endDate)).map(w=>({id:w.id,label:w.label,startDate:w.startDate,endDate:w.endDate}))});
  return {extracted,weekId:verified||(!extracted.dates.length?suggestedWeek:""),
@@ -380,8 +467,8 @@ export function externalDaysToStatistics(days){
  if(!Array.isArray(days)||days.length!==4)return null;
  if(days.every(day=>!day.status))return null;
  if(days.some(day=>!day.status))return null;
- if(days.some(day=>["laboral","evento"].includes(day.status)&&
-   (!Number.isFinite(Number(day.hours))||Number(day.hours)<=0)))return null;
+ if(days.some(day=>day.needsReview||(["laboral","evento"].includes(day.status)&&
+   (!Number.isFinite(Number(day.hours))||Number(day.hours)<=0))))return null;
  return days.map(day=>({status:day.status,hours:day.hours,reasonCode:day.reasonCode||"0",
     eventPhase:day.eventPhase||"no_aplica",eventDiscipline:day.eventDiscipline||"No aplica",
     eventMode:"con",eventResult:day.eventResult||""}));
