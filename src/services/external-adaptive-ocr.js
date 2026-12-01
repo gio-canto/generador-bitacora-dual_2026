@@ -84,6 +84,44 @@ function dateChoice(values,weeks){
  if(full.length===1)return full[0];
  return dates.length===1?dates[0]:"";
 }
+// Only geometrically verified printed rows have a fixed weekday position.
+function shiftDate(date,offset){
+ const d=new Date(date+"T12:00:00Z");
+ if(!Number.isFinite(+d))return "";
+ d.setUTCDate(d.getUTCDate()+offset);
+ return d.toISOString().slice(0,10);
+}
+function resemblesDate(raw,date){
+ const s=String(raw||"").trim().replace(/[Il|]/g,"1").replace(/[Oo]/g,"0");
+ if(!/^[\d\s/.\-]+$/.test(s))return false;
+ const digits=s.replace(/\D/g,""),[year,month,day]=date.split("-");
+ for(const expected of [day+month+year,day+month+year.slice(2)]){
+   if(digits===expected)return true;
+   if(digits.length===expected.length-1&&[...expected].some((_,i)=>expected.slice(0,i)+expected.slice(i+1)===digits))return true;
+ }
+ return false;
+}
+export function recoverPrintedDates(rows,weeks=[],trace=()=>{}){
+ if(rows.length!==4||rows.some((r,i)=>r.row!==i))return rows;
+ const exact=rows.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&dateFromExternal(r.date)===r.date);
+ if(exact.length<2)return rows;
+ const starts=[...new Set(exact.map(r=>shiftDate(r.date,-r.row)))];
+ if(starts.length!==1||!starts[0]||new Date(starts[0]+"T12:00:00Z").getUTCDay()!==2)return rows;
+ const start=starts[0],end=shiftDate(start,3);
+ const known=weeks.some(w=>w.startDate===start&&w.endDate===end);
+ if(exact.length<3&&!known)return rows;
+ // Never overwrite a valid reading or manufacture a date from an empty cell.
+ // A malformed date must have direct numeric evidence compatible with its expected row.
+ return rows.map(r=>{
+   if(r.date)return r;
+   const expected=shiftDate(start,r.row);
+   const evidence=(r.rawDates||[]).filter(raw=>resemblesDate(raw,expected));
+   if(!evidence.length)return r;
+   if((r.rawDates||[]).some(raw=>{const date=spatialDate(raw);return date&&date!==expected;}))return r;
+   trace("adaptive.date_recovered",{row:r.row,date:expected,evidence,anchorDates:exact.map(x=>x.date),weekConfirmed:known,method:"calendar_and_digit_evidence",requiresReview:true});
+   return {...r,date:expected,dateSource:"calendar_and_digit_evidence",requiresReview:true};
+ });
+}
 function chooseHours(values){
  const candidates=values.map(spatialHours).filter(Boolean);
  if(!candidates.length)return "";
@@ -117,12 +155,17 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
  if(grid.format==="printed"){
    for(let row=0;row<4;row++){
      onProgress({stage:"table",row:row+1,rows:4});
-     const found=values(0,row);let date=dateChoice(found,weeks);
+     const found=values(0,row),rawDates=[...found];let date=dateChoice(rawDates,weeks);
      if(!date||(weeks.length&&!weeks.some(w=>date>=w.startDate&&date<=w.endDate))){
-       const extra=await read(0,row,row+1,"text");date=dateChoice([...found,extra],weeks);
+       const extra=await read(0,row,row+1,"text");rawDates.push(extra);date=dateChoice(rawDates,weeks);
      }
-     if(date)anchors.push({row,date,end:row+1});else trace("adaptive.date_missing",{row,found});
+     if(!date||!/^\d{4}-/.test(date)||(weeks.length&&!weeks.some(w=>date>=w.startDate&&date<=w.endDate))){
+       const retry=await read(0,row,row+1,"date",true);rawDates.push(retry);date=dateChoice(rawDates,weeks);
+     }
+     anchors.push({row,date,end:row+1,rawDates,dateSource:date?"ocr":"unresolved"});
    }
+   anchors=recoverPrintedDates(anchors,weeks,trace);
+   for(const a of anchors)if(!a.date)trace("adaptive.date_missing",{row:a.row,found:a.rawDates});
  }else{
    for(let row=0;row<physical;row++){
      if(signal?.aborted)throw Error("Lectura cancelada.");
@@ -139,13 +182,13 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
    anchors=anchors.map((a,i)=>({...a,end:anchors[i+1]?.row??Math.min(physical,a.row+12)}));
  }
  // A partial date without year must be supported by the existing week catalog, not the clock.
- const allDates=anchors.map(a=>a.date);
+ const allDates=anchors.map(a=>a.date).filter(Boolean);
  const supported=weeks.filter(w=>allDates.every(d=>{
    if(/^\d{4}-/.test(d))return d>=w.startDate&&d<=w.endDate;
    const [day,month]=d.split("/").map(Number);
    return Array.from({length:4},(_,i)=>{const t=new Date(w.startDate+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+i);return t;}).some(t=>t.getUTCDate()===day&&t.getUTCMonth()+1===month);
  }));
- if(supported.length===1)anchors=anchors.map(a=>({...a,date:/^\d{4}-/.test(a.date)?a.date:dateFromExternal(a.date,Number(supported[0].startDate.slice(0,4)))}));
+ if(allDates.length&&supported.length===1)anchors=anchors.map(a=>({...a,date:!a.date||/^\d{4}-/.test(a.date)?a.date:dateFromExternal(a.date,Number(supported[0].startDate.slice(0,4)))}));
  for(const [i,a] of anchors.entries()){
    onProgress({stage:"table",row:i+1,rows:anchors.length});
    const timeValues=values(2,a.row,a.end);let time=chooseHours(timeValues);
@@ -161,7 +204,8 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
    let activity=values(1,a.row,a.end).sort((x,y)=>y.length-x.length)[0]||"";
    const extra=await read(1,a.row,a.end,"text",grid.format==="ruled");
    if(extra&&extra.length>=activity.length*.65)activity=extra;
-   rows.push({date:a.date,time,activity});
+   activity=activity.replace(/(?:^|\s)[|]+(?=\s|$)/g," ").trim();
+   rows.push({date:a.date,time,activity,dateSource:a.dateSource||"ocr",requiresReview:!!a.requiresReview});
    trace("adaptive.jornada",{anchor:a,timeValues,time,activity});
  }
  const y=Math.max(0,Math.min(grid.header.y*grid.sy,canvas.height*.55)-5);
