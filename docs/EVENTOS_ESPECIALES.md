@@ -1,4 +1,4 @@
-# Eventos especiales · versión 0.70.7
+# Eventos especiales · versión 0.70.8
 
 ## Uso
 

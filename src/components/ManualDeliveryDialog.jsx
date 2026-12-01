@@ -1,3 +1,4 @@
+import {weeklyAbsenceDays} from "../services/weekly-absence.js";
 import {eventsForSchool,specialEventByCode,EVENT_PHASE_LABELS} from "../services/special-events.js";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -16,6 +17,8 @@ export default function ManualDeliveryDialog({
   const [days, setDays] = useState(() => previous?.statistics ?
     manualDaysFromStatistics(previous.statistics) : blankManualDays());
   const [error, setError] = useState("");
+  const [weeklyAbsence,setWeeklyAbsence]=useState(false);
+  const [weeklyReason,setWeeklyReason]=useState("");
   const panelRef = useRef(null);
   const errorRef = useRef(null);
   const hasCaptured = days.some(day => day.status);
@@ -38,6 +41,10 @@ export default function ManualDeliveryDialog({
     setDays(current => current.map((entry, i) =>
       i === index ? { ...entry, ...change } : entry));
     setError("");
+  };
+  const applyWeeklyAbsence=()=>{
+    try{setDays(weeklyAbsenceDays(weeklyReason));setWeeklyAbsence(false);setWeeklyReason("");setError("");}
+    catch(error){setError(error.message);}
   };
   const clearDays = () => {
     if (!hasCaptured || window.confirm("¿Borrar las jornadas capturadas?")) {
@@ -104,6 +111,11 @@ export default function ManualDeliveryDialog({
               </div>
               {hasCaptured && <button className="btn" type="button" onClick={clearDays}>Limpiar jornadas</button>}
             </div>
+            <div className="weekly-absence">
+              <label className="weekly-absence-check"><input type="checkbox" checked={weeklyAbsence} onChange={e=>setWeeklyAbsence(e.target.checked)} aria-expanded={weeklyAbsence} aria-controls="manual-weekly-absence"/> Faltó toda la semana</label>
+              {days.every(d=>d.status==="falta")&&<small>Las cuatro jornadas están registradas como falta.</small>}
+              {weeklyAbsence&&<div className="weekly-absence-fields" id="manual-weekly-absence"><label htmlFor="manual-weekly-reason">¿Por qué faltó?</label><select id="manual-weekly-reason" value={weeklyReason} onChange={e=>setWeeklyReason(e.target.value)}><option value="">Selecciona el motivo…</option>{reasonsForStatus("falta").map(r=><option key={r.id} value={String(r.code)}>{r.label}</option>)}<option value="63">Otro motivo</option></select><button type="button" className="btn" disabled={!weeklyReason} onClick={applyWeeklyAbsence}>Aplicar a los cuatro días</button></div>}
+            </div>
             <div className="delivery-manual-days">
               {MANUAL_DAYS.map((day, index) => (
                 <div className="delivery-manual-day" key={day}>
@@ -134,7 +146,7 @@ export default function ManualDeliveryDialog({
                     </label>
                   )}
                   {days[index].status === "evento" && (
-                    <>
+                    <section className="manual-event-section" aria-label={day+" · datos del evento especial"}><h4 className="special-event-title">Datos del evento especial</h4>
                       <label className="delivery-field"><span>Evento</span>
                         <select value={days[index].reasonCode==="0"?"":days[index].reasonCode} aria-label={day+" · evento"}
                           onChange={e=>{const selected=specialEventByCode(Number(e.target.value));
@@ -170,7 +182,7 @@ export default function ManualDeliveryDialog({
                           placeholder="Ej. 1.er lugar, finalista o participación"
                           onChange={e=>changeDay(index,{eventResult:e.target.value})}/>
                       </label>
-                    </>
+                    </section>
                   )}
                   {["falta","sin_labores"].includes(days[index].status) && (
                     <label className="delivery-field">

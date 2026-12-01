@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.8 · Captura de jornadas · 2026-12-01
+
+- Se reorganiza la sección de eventos especiales.
+- Se incorpora la captura de una falta semanal mediante un solo motivo en el Generador y Registro Dual.
+
 ## 0.70.7 · Ajustes del lector externo · 2026-12-01
 
 - Se mejora la lectura de tablas manuscritas y la conservación de lecturas incompletas.
