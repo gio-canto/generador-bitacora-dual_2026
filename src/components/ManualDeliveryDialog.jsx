@@ -146,7 +146,7 @@ export default function ManualDeliveryDialog({
                     </label>
                   )}
                   {days[index].status === "evento" && (
-                    <section className="manual-event-section" aria-label={day+" · datos del evento especial"}><h4 className="special-event-title">Datos del evento especial</h4>
+                    <>
                       <label className="delivery-field"><span>Evento</span>
                         <select value={days[index].reasonCode==="0"?"":days[index].reasonCode} aria-label={day+" · evento"}
                           onChange={e=>{const selected=specialEventByCode(Number(e.target.value));
@@ -182,7 +182,7 @@ export default function ManualDeliveryDialog({
                           placeholder="Ej. 1.er lugar, finalista o participación"
                           onChange={e=>changeDay(index,{eventResult:e.target.value})}/>
                       </label>
-                    </section>
+                    </>
                   )}
                   {["falta","sin_labores"].includes(days[index].status) && (
                     <label className="delivery-field">

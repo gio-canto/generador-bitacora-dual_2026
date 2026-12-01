@@ -909,9 +909,7 @@ export function startEditor() {
       const field=(title,control)=>'<div class="field"><label>'+title+'</label>'+control+'</div>';
       const section=document.createElement("div");
       section.className="special-event-fields";
-      section.setAttribute("role","group");
-      section.setAttribute("aria-label","Datos del evento especial");
-      section.innerHTML='<h4 class="special-event-title">Datos del evento especial</h4><div class="special-event-grid">'+
+      section.innerHTML='<div class="special-event-grid">'+
         field("Evento",'<select data-event-field="eventId" data-event-index="'+i+'">'+option("","Selecciona el evento…",!e.eventId)+eventOptions+'</select>')+
         (e.eventId==="otros"?field("Nombre del evento",'<input data-event-field="eventName" data-event-index="'+i+'" maxlength="180" placeholder="Nombre del evento" value="'+escapeHtml(e.eventName||"")+'">'):"")+
         field("Fase",'<select data-event-field="eventPhase" data-event-index="'+i+'">'+phases+'</select>')+
@@ -2544,7 +2542,10 @@ export function startEditor() {
           3.65,
           p,
         );
-        r.special && r.st !== "evento"
+        r.st === "evento"
+          ? (drawText(c, "EVENTO", xs[1] + widths[1] / 2, y + 3.7, sizes.activity, "bold", "center", "#000", p),
+             styled(c, r.activityLines.slice(1), xs[1] + 1.5, y + 3.7 + 3.38, sizes.activity, 3.38, p))
+          : r.special
           ? centered(
               c,
               r.activityLines,

@@ -25,7 +25,7 @@
 
 ## v0.70.8 · Captura de jornadas
 
-Mejoras en la sección de eventos especiales y captura de faltas de toda la semana.
+Encabezado EVENTO centrado en el PDF y captura de faltas de toda la semana.
 
 ## v0.70.7 · Ajustes del lector externo
 
