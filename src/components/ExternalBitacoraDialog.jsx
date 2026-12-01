@@ -139,7 +139,8 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
              text:doc.text,proposedWeek,observedName:extracted.name,observedCompany:extracted.company,
              form:{name:extracted.name,company:suggestExternalCompany(learned,students,studentId),
                studentId,weekId,days:alignExternalDaysToWeek(extracted.days,weeks.find(week=>week.id===weekId))},
-             warnings:[...(extracted.warnings||[]),...(doc.warning?[doc.warning]:[])],state:"ready"};
+             warnings:[...(extracted.warnings||[]),...(doc.warning?[doc.warning]:[]),
+               ...trace.filter(t=>t.stage==="adaptive.date_recovered"&&(!t.details.page||t.details.page===doc.page)).map(t=>"Fecha reconstruida por contexto: "+t.details.date+". Revisa la fecha original.")],state:"ready"};
            current.automatic=buildExternalDebugDocument(current,students,weeks);
            if(mounted.current){setItems(prev=>[...prev,current]);setSelected(items.length+added);added++;}
          }

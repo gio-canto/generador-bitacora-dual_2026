@@ -127,10 +127,24 @@ export function enhanceExternalPhotoCanvas(canvas){
  context.putImageData(image,0,0);
  return copy;
 }
+// Avoid copying Tesseract's repeated page/hOCR/TSV payload into every block.
+export function compactOcrBlocks(value){
+ if(Array.isArray(value))return value.map(compactOcrBlocks);
+ if(!value||typeof value!=="object")return value??null;
+ const out={};
+ for(const key of ["text","confidence","blocktype","language","bbox","baseline","polygon","rowAttributes"]){
+   if(value[key]!==undefined)out[key]=value[key];
+ }
+ for(const key of ["blocks","paragraphs","lines","words","symbols","choices"]){
+   if(Array.isArray(value[key]))out[key]=value[key].map(compactOcrBlocks);
+ }
+ return out;
+}
+
 async function recognizeExternalPhoto(worker,canvas,trace=()=>{}){
  const first=await worker.recognize(canvas,{}, {text:true,blocks:true});
  const fields=extractExternalFields(first?.data?.text||"");
- trace("ocr.original",{width:canvas.width,height:canvas.height,text:first?.data?.text||"",confidence:first?.data?.confidence??null,blocks:first?.data?.blocks??null,quality:externalOcrQuality(first)});
+ trace("ocr.original",{width:canvas.width,height:canvas.height,text:first?.data?.text||"",confidence:first?.data?.confidence??null,blocks:compactOcrBlocks(first?.data?.blocks),quality:externalOcrQuality(first)});
  const confidence=Number(first?.data?.confidence);
  if(fields.recognized>=3&&fields.name&&!externalTextNeedsOcr(first?.data?.text||"")&&(!Number.isFinite(confidence)||confidence>=55))
    {trace("ocr.selection",{selected:"original",reason:"quality_threshold"});return first;}
@@ -140,7 +154,7 @@ async function recognizeExternalPhoto(worker,canvas,trace=()=>{}){
  if(!enhanced){trace("ocr.selection",{selected:"original",reason:"enhancement_unavailable"});return first;}
  try{
    const next=await worker.recognize(enhanced,{}, {text:true,blocks:true});
-   trace("ocr.enhanced",{width:enhanced.width,height:enhanced.height,text:next?.data?.text||"",confidence:next?.data?.confidence??null,blocks:next?.data?.blocks??null,quality:externalOcrQuality(next)});
+   trace("ocr.enhanced",{width:enhanced.width,height:enhanced.height,text:next?.data?.text||"",confidence:next?.data?.confidence??null,blocks:compactOcrBlocks(next?.data?.blocks),quality:externalOcrQuality(next)});
    const best=externalOcrQuality(next)>externalOcrQuality(first)?next:first;
    const other=best===first?next:first;
    const merged=mergeExternalPageText(String(best.data?.text||""),String(other.data?.text||""),trace);

@@ -1,5 +1,9 @@
 # Notas de versión
 
+## 0.70.3 · Ajustes del lector externo · 2026-11-30
+
+- Se mejora la recuperación de fechas y el manejo de lecturas incompletas.
+
 ## 0.70.2 · Ajustes del lector externo · 2026-11-30
 
 - Se mejora la identificación de las tablas y la lectura de fechas y horarios.

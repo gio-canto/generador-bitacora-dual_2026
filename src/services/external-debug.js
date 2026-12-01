@@ -17,6 +17,8 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
  if(!student)blockers.push("STUDENT_NOT_IDENTIFIED");
  if(!week){blockers.push("WEEK_NOT_IDENTIFIED");if(item.proposedWeek)decisions.push({action:"CREATE_WEEK",status:"requires_confirmation",period:item.proposedWeek,persisted:false});}
  if(week?.closedAt)blockers.push("WEEK_CLOSED");
+ if(days.length!==4||days.some(day=>!day.detected||!day.date||!day.status||(day.status==="laboral"&&!(Number(day.hours)>0))))blockers.push("INCOMPLETE_JOURNALS");
+ if(item.trace?.some(t=>t.stage==="adaptive.date_recovered"&&(!t.details?.page||t.details.page===common.page)&&days.some(day=>day.date===t.details.date)))blockers.push("INFERRED_DATE_REQUIRES_REVIEW");
  if(week&&days.some((day,i)=>{if(!day.date)return false;const d=new Date(week.startDate+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+i);return !Number.isFinite(+d)||day.date!==d.toISOString().slice(0,10);}))blockers.push("DATE_CONFLICT");
  let statistics=null,metadata=null,simulatedDelivery=null;
  const duplicate=!!week?.deliveries?.[studentId];
