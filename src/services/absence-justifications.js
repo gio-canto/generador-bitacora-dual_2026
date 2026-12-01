@@ -5,6 +5,7 @@ const docs=new Set(ABSENCE_DOCUMENTS.map(d=>d[0]));
 const clean=(v,n)=>String(v??"").trim().slice(0,n);
 export const absenceDecision=day=>day?.status==="falta"&&decisions.includes(day.absenceReview?.decision)?day.absenceReview.decision:"pending";
 export const absencePriority=code=>[1,2,3,4,5,6,15,16,17].includes(Number(code))?"alta":[7,8,9,10,11,12,13,14,20,21,22,23,24,25,26,27,28].includes(Number(code))?"media":"baja";
+export const ABSENCE_REASON_OPTIONS=reasons.map(r=>[String(r.code),r.label]).concat([["0","Sin clasificar"],["63","Otro motivo"]]);
 export const absenceReason=code=>reasons.find(r=>r.code===Number(code))?.label||"Motivo sin identificar";
 function cleanReview(value={}){
  return {decision:decisions.includes(value?.decision)?value.decision:"pending",document:docs.has(value?.document)?value.document:"pending",folio:clean(value?.folio,80),documentDate:/^\d{4}-\d{2}-\d{2}$/.test(value?.documentDate||"")?value.documentDate:"",notes:clean(value?.notes,500),reviewedAt:clean(value?.reviewedAt,40)};
@@ -50,7 +51,7 @@ export function decideAbsenceReview(state,{weekId,studentId,indices,review}){
  const statistics=reviewAbsenceDays(d.statistics,indices,review);
  return {...state,weeks:state.weeks.map(week=>week.id!==weekId?week:{...week,deliveries:{...week.deliveries,[studentId]:{...d,statistics}}})};
 }
-export function generalizedAbsences(state,{period="all",weekId="",month="",specialty="",company="",studentId="",priority="",decision="",document=""}={}){
+export function generalizedAbsences(state,{period="all",weekId="",month="",specialty="",company="",studentId="",priority="",decision="",document="",reasonCode=""}={}){
  const roster=new Map((state?.students||[]).filter(s=>(!specialty||s.specialty===specialty)&&(!company||s.company===company)&&(!studentId||s.id===studentId)).map(s=>[s.id,s]));
  const result={total:0,justified:0,unjustified:0,pending:0,documentsPending:0};
  for(const w of state?.weeks||[]){
@@ -60,7 +61,7 @@ export function generalizedAbsences(state,{period="all",weekId="",month="",speci
      for(const day of d.statistics?.entries||[]){
        if(day.status!=="falta")continue;
        const status=absenceDecision(day),doc=day.absenceReview?.document||"pending";
-       if(priority&&absencePriority(day.reasonCode)!==priority||decision&&status!==decision||document&&doc!==document)continue;
+       if(priority&&absencePriority(day.reasonCode)!==priority||decision&&status!==decision||document&&doc!==document||reasonCode!==""&&String(day.reasonCode)!==reasonCode)continue;
        result.total++;result[status]++;
        if(status==="justified"&&doc==="pending")result.documentsPending++;
      }

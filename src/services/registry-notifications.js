@@ -125,7 +125,7 @@ export function getRegistryNotifications(state,{now=new Date(),backupPending=fal
       person.name+" acumula "+total+" faltas no justificadas.","followup","statistics"));
   }
   const level={urgent:0,followup:1,info:2};
-  return result.sort((a,b)=>(level[a.severity]-level[b.severity])||a.title.localeCompare(b.title,"es"));
+  return result.sort((a,b)=>Number(b.action==="absences")-Number(a.action==="absences")||(level[a.severity]-level[b.severity])||a.title.localeCompare(b.title,"es"));
 }
 let audioContext=null;
 export async function playInboxBell({tone="normal"}={}){

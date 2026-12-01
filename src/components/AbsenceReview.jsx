@@ -10,7 +10,7 @@ export default function AbsenceReview({group,onSave}){
  const [selected,setSelected]=useState(group.indices);
  const [error,setError]=useState("");
  return <div className="absence-review-entry">
-   <strong>{group.reason}</strong><small>Prioridad {group.priority} · {group.review.decision==="justified"?"Comprobante pendiente":"Pendiente de revisar"}</small>
+   <strong>{group.reason}</strong><small>Prioridad {group.priority} · {group.review.decision==="justified"?"Comprobante pendiente":group.review.decision==="unjustified"?"No justificada":"Pendiente de revisar"}</small>
    {group.student&&<p>{group.student} · {group.week}</p>}
    <div className="absence-review-days">{group.indices.map(i=><label key={i}><input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(v=>e.target.checked?[...v,i]:v.filter(x=>x!==i))}/>{days[i]}</label>)}</div>
    <label>¿Esta falta está justificada?<select value={decision} onChange={e=>setDecision(e.target.value)}><option value="justified">Sí, justificada</option><option value="unjustified">No justificada</option><option value="pending">Pendiente de revisar</option></select></label>
