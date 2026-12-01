@@ -83,7 +83,7 @@ describe("v0.62.0 · Data Matrix y PDF",()=>{
     expect(rows[1].label).toBe("EVENTO");
     expect(rows[1].timeLines).toEqual([]);
     expect(rows[1].fill).toBeNull();
-    expect(rows[1].areaLines.flat().map(x=>x.text).join(" ")).toMatch(/Festival Académico/);
+    expect(rows[1].areaLines.flat().map(x=>x.text).join(" ").replace(/\s+/g," ")).toMatch(/Festival Académico/);
   });
   it("muestra evento sin sombreado, sin horario y con su nombre en área",()=>{
     const p=blankRecord();
@@ -92,7 +92,7 @@ describe("v0.62.0 · Data Matrix y PDF",()=>{
     expect(row.label).toBe("EVENTO");
     expect(row.timeLines).toEqual([]);
     expect(row.fill).toBeNull();
-    expect(row.areaLines.flat().map(x=>x.text).join(" ")).toMatch(/Festival Académico/);
+    expect(row.areaLines.flat().map(x=>x.text).join(" ").replace(/\s+/g," ")).toMatch(/Festival Académico/);
     expect(buildPageModel(p).rows[2].fill).toBe("#e7e7e7");
     expect(bitacoraRowPresentation({...evento(),eventId:"otros",eventName:"Encuentro de prueba"},true)).toMatchObject({label:"EVENTO",area:"Encuentro de prueba",fill:null,showTime:false});
   });
