@@ -86,7 +86,11 @@ describe("0.70.1 · interfaz del lector externo",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["x"],"manuscrita.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    expect(screen.getByLabelText("Semana del registro *").value).toBe("w12");
    expect(screen.getByLabelText("Martes · fecha externa").value).toBe("2026-11-17");
    expect(screen.getByLabelText("Martes · horas externas").value).toBe("6");
@@ -99,7 +103,11 @@ describe("0.70.1 · interfaz del lector externo",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["x"],"manuscrita.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    // Con una semana añadida al padrón vuelve a reconstruir la jornada.
    cleanup();
    readExternalBitacora.mockResolvedValueOnce({text,pages:1,method:"ocr"});
@@ -108,7 +116,11 @@ describe("0.70.1 · interfaz del lector externo",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["x"],"manuscrita.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    expect(screen.getByLabelText("Semana del registro *").value).toBe("w11");
    expect(screen.getByLabelText("Martes · entrada externa").value).toBe("09:00");
  });

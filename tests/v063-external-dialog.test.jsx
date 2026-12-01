@@ -32,7 +32,11 @@ describe("v0.63.0 · lector externo adaptado a escritorio y móvil",()=>{
      loadPdfJs={vi.fn()} onClose={onClose} onSave={onSave}/>);
    const upload=screen.getByLabelText("Cargar PDF, Word o fotografías");
    fireEvent.change(upload,{target:{files:[new File(["pdf"],"externa.pdf",{type:"application/pdf"})]}});
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    expect(screen.getByLabelText("Alumno del padrón *").value).toBe(student.id);
    expect(screen.getByLabelText("Semana del registro *").value).toBe(week.id);
    expect(screen.getByText("Documento original")).toBeTruthy();

@@ -136,7 +136,11 @@ describe("v0.70 · revisión UI y permisos de estados",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["foto"],"alumno.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    const status=screen.getByLabelText("Martes · estado externo");
    expect(status.value).toBe("laboral");
    fireEvent.change(status,{target:{value:"sin_labores"}});
@@ -155,7 +159,11 @@ describe("v0.70 · revisión UI y permisos de estados",()=>{
    fireEvent.change(screen.getByLabelText("Cargar PDF, Word o fotografías"),{
      target:{files:[new File(["foto"],"alumno.jpg",{type:"image/jpeg"})]}
    });
-   expect(await screen.findByText("Datos por confirmar")).toBeTruthy();
+   expect(await screen.findByText("Revisar imagen")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Datos por confirmar")).toBeTruthy();
+   fireEvent.click(screen.getByRole("button",{name:"Continuar",exact:true}));
+   expect(screen.getByText("Verificar datos reconocidos")).toBeTruthy();
    fireEvent.change(screen.getByLabelText("Semana del registro *"),{target:{value:"W"}});
    expect(screen.getByRole("button",{name:"Usar fechas de esta semana"})).toBeTruthy();
    fireEvent.click(screen.getByRole("button",{name:"Usar fechas de esta semana"}));
