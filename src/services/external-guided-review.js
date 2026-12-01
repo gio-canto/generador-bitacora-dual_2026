@@ -3,7 +3,9 @@ export const reviewSteps=["Documento original","Datos pendientes","Datos reconoc
 export function reviewIssues(form={},week,meta={}){
  const issues=[],add=(group,label,day=null)=>issues.push({group,label,day});
  if(!form.studentId||!form.name?.trim())add("student","Alumno no identificado");
+ else if(meta.automatic?.student?.id===form.studentId&&form.name===meta.automatic?.detected?.name&&meta.documentTrace?.some(t=>t.stage==="student.fuzzy"))add("student","Nombre reconocido por similitud; comprobar");
  if(!form.company?.trim()||(meta.companyResolution?.needsReview&&form.company===meta.companyResolution.company))add("company","Empresa por verificar");
+ else if(meta.companyResolution?.method==="alias_or_ocr"&&form.company===meta.companyResolution.company)add("company","Empresa recuperada por equivalencia; comprobar");
  if(!week)add("week","Semana no identificada");
  else if(week.closedAt)add("week","Semana cerrada");
  for(let i=0;i<4;i++){
@@ -17,6 +19,7 @@ export function reviewIssues(form={},week,meta={}){
    if(work(d)&&(!d.start||!d.end||!(Number(d.hours)>0)||Number(d.hours)>24))add("day","Horario incompleto",i);
    if(d.status==="evento"&&(!d.reasonCode||d.reasonCode==="0"))add("day","Evento pendiente",i);
    if(d.needsReview)add("day","Lectura ambigua",i);
+   if(work(d)&&!d.activity?.trim())add("day","Actividades no recuperadas",i);
  }
  return issues;
 }

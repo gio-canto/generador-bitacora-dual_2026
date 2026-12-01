@@ -4,7 +4,7 @@ import ExternalOriginalViewer from "../src/components/ExternalOriginalViewer.jsx
 import {reviewIssues,reviewHours} from "../src/services/external-guided-review.js";
 describe("Revisión guiada",()=>{
  it("prioriza las jornadas incompletas",()=>{
-   const form={name:"Alumno",studentId:"a",company:"Empresa",weekId:"w",days:[{date:"2026-11-24",status:"laboral",start:"09:00",end:"14:00",hours:"5"},{},{date:"2026-11-26",status:"sin_labores"},{date:"2026-11-27",status:"evento"}]};
+   const form={name:"Alumno",studentId:"a",company:"Empresa",weekId:"w",days:[{date:"2026-11-24",status:"laboral",start:"09:00",end:"14:00",hours:"5",activity:"Inventario"},{},{date:"2026-11-26",status:"sin_labores"},{date:"2026-11-27",status:"evento"}]};
    const issues=reviewIssues(form,{startDate:"2026-11-24"});
    expect(issues.some(i=>i.day===0)).toBe(false);
    expect(issues.some(i=>i.day===1&&i.label==="Estado sin clasificar")).toBe(true);

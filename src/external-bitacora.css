@@ -251,3 +251,6 @@
 .external-summary-day{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;border-top:1px solid #e1e7ee;padding:9px 0;font-size:.8rem}
 @media(min-width:901px){.external-guided-original{position:sticky;top:72px;max-height:calc(94dvh - 100px);overflow:auto}}
 @media(max-width:900px){.external-guided-review .external-original{order:0}.external-guided-review .external-data{order:1}.external-image-viewport{max-height:45dvh}}
+
+.external-guided-review .external-data,.external-guided-original{scroll-margin-top:76px}
+.external-return-review{display:flex;margin:10px auto 0}
