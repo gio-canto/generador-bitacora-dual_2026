@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.5 · Ajustes del lector externo · 2026-12-01
+
+- Se mejora la identificación de empresas mediante nombres comerciales y razones sociales.
+- Se corrige la clasificación de jornadas sin labores.
+
 ## 0.70.4 · Ajustes del lector externo · 2026-11-30
 
 - Se amplía la clasificación de jornadas y la identificación de motivos y eventos.

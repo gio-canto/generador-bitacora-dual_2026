@@ -1,6 +1,6 @@
 import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity,buildExternalDebugReport} from "../services/external-debug.js";
 import {useEffect,useRef,useState} from "react";
-import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,externalKey,
+import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,resolveExternalCompany,externalKey,
   externalDaysToStatistics,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
 import {readExternalBitacora,createExternalWorker,externalFileKind} from "../services/external-ocr.js";
 import {reasonsForStatus,MANUAL_DAYS} from "../services/manual-statistics.js";
@@ -133,13 +133,15 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
            const {extracted,weekId,proposedWeek}=analysis;
            const studentId=suggestExternalStudent(extracted,students,log);
            const learned=applyExternalLearning(extracted,learningExamples,studentId);
+           const companyResolution=resolveExternalCompany(learned,students,studentId);
+           log("company.resolution",{...companyResolution,ocr:extracted.company});
            const current={key:(globalThis.crypto?.randomUUID?.()||"external-"+Date.now()+"-"+added),
-             filename:result.pages>1?file.name+" · página "+doc.page:file.name,kind,url,identity,trace:trace.slice(),documentTrace,extracted,learned,
+             filename:result.pages>1?file.name+" · página "+doc.page:file.name,kind,url,identity,trace:trace.slice(),documentTrace,extracted,learned,companyResolution,
              pageNumber:doc.page,pages:1,method:doc.method||result.method,truncated:result.truncated,
              text:doc.text,proposedWeek,observedName:extracted.name,observedCompany:extracted.company,
-             form:{name:extracted.name,company:suggestExternalCompany(learned,students,studentId),
+             form:{name:extracted.name,company:companyResolution.company,
                studentId,weekId,days:alignExternalDaysToWeek(extracted.days,weeks.find(week=>week.id===weekId))},
-             warnings:[...(extracted.warnings||[]),...(doc.warning?[doc.warning]:[]),
+             warnings:[...(companyResolution.needsReview?["Empresa pendiente de verificar: "+(extracted.company||"sin texto legible")]:[]),...(extracted.warnings||[]),...(doc.warning?[doc.warning]:[]),
                ...trace.filter(t=>t.stage==="adaptive.date_recovered"&&(!t.details.page||t.details.page===doc.page)).map(t=>"Fecha reconstruida por contexto: "+t.details.date+". Revisa la fecha original.")],state:"ready"};
            current.automatic=buildExternalDebugDocument(current,students,weeks);
            if(mounted.current){setItems(prev=>[...prev,current]);setSelected(items.length+added);added++;}
@@ -310,7 +312,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
                      onChange={e=>updateForm({company:e.target.value==="__manual"?"":e.target.value})}>
                      <option value="">Seleccionar empresa…</option>
                      {companyOptions.map(company=><option key={company} value={company}>{company}</option>)}
-                     <option value="__manual">Otra empresa</option>
+                     <option value="__manual">Empresa no identificada / Otra empresa</option>
                    </select>
                  </label>
                  {(!item.form.company||!companyOptions.some(company=>externalKey(company)===externalKey(item.form.company)))&&

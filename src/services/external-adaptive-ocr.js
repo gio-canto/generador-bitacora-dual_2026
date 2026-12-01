@@ -1,4 +1,4 @@
-import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent,suggestExternalCompany,externalKey,classifyExternalDay} from "./external-bitacora.js";
+import {dateFromExternal,DATE_GLOBAL,extractExternalFields,analyzeExternalDocument,timesFromExternal,suggestExternalStudent,suggestExternalCompany,resolveExternalCompany,externalKey,classifyExternalDay} from "./external-bitacora.js";
 import {detectAdaptiveExternalGrid,adaptiveCellQuad,adaptiveCellWords,rectifyAdaptiveCell,adaptiveCellHasInk} from "./external-adaptive-grid.js";
 import {makeExternalTableTranscript} from "./external-table-layout.js";
 import {externalTranscriptQuality} from "./external-merge.js";
@@ -141,9 +141,10 @@ function headerFields(texts,students){
  const ids=[...new Set(matched.map(x=>x.id))];
  const selected=ids.length===1?matched.find(x=>x.id===ids[0]).c:candidates.find(x=>x.name)||{};
  const known=new Set(students.map(s=>externalKey(s.company||"")).filter(Boolean));
- const companies=candidates.filter(c=>c.company).map(c=>suggestExternalCompany(c,students,ids.length===1?ids[0]:""));
- const catalog=[...new Set(companies.filter(c=>known.has(externalKey(c))))];
- return {name:selected.name||"",company:catalog.length===1?catalog[0]:selected.company||candidates.find(x=>x.company)?.company||""};
+ const companies=candidates.filter(c=>c.company).map(c=>resolveExternalCompany(c,students,ids.length===1?ids[0]:""));
+ const supported=companies.filter(c=>["exact","alias_or_ocr"].includes(c.method)&&known.has(externalKey(c.company)));
+ const catalog=[...new Set(supported.map(c=>c.company))];
+ return {name:selected.name||"",company:catalog.length===1?supported.find(c=>c.company===catalog[0]).observed:selected.company||candidates.find(x=>x.company)?.company||""};
 }
 export async function adaptiveExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
  const grid=detectAdaptiveExternalGrid(canvas,trace);trace("adaptive.grid",{grid});if(!grid)return null;
@@ -231,7 +232,7 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
  const y=Math.max(0,Math.min(grid.header.y*grid.sy,canvas.height*.55)-5);
  const headerQuad=[{x:0,y:canvas.height*.08},{x:canvas.width,y:canvas.height*.08},{x:canvas.width,y},{x:0,y}];
  const header=headerFields(texts,students);
- if(!header.name||!suggestExternalStudent({name:header.name},students)||!header.company){
+ if(!header.name||!suggestExternalStudent({name:header.name},students)||!["exact","alias_or_ocr"].includes(resolveExternalCompany(header,students).method)){
    const headerText=await cropRead(worker,canvas,headerQuad,"text",trace,signal);Object.assign(header,headerFields([headerText,...texts],students));
  }
  const structured=makeExternalTableTranscript({...header,rows});
