@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.4 · Ajustes del lector externo · 2026-11-30
+
+- Se amplía la clasificación de jornadas y la identificación de motivos y eventos.
+- Se revisan las fechas contradictorias y jornadas incompletas.
+
 ## 0.70.3 · Ajustes del lector externo · 2026-11-30
 
 - Se mejora la recuperación de fechas y el manejo de lecturas incompletas.

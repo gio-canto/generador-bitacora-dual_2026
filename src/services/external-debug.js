@@ -17,7 +17,7 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
  if(!student)blockers.push("STUDENT_NOT_IDENTIFIED");
  if(!week){blockers.push("WEEK_NOT_IDENTIFIED");if(item.proposedWeek)decisions.push({action:"CREATE_WEEK",status:"requires_confirmation",period:item.proposedWeek,persisted:false});}
  if(week?.closedAt)blockers.push("WEEK_CLOSED");
- if(days.length!==4||days.some(day=>!day.detected||!day.date||!day.status||(day.status==="laboral"&&!(Number(day.hours)>0))))blockers.push("INCOMPLETE_JOURNALS");
+ if(days.length!==4||days.some(day=>!day.detected||!day.date||!day.status||day.needsReview||(["laboral","evento"].includes(day.status)&&!(Number(day.hours)>0))))blockers.push("INCOMPLETE_JOURNALS");
  if(item.trace?.some(t=>t.stage==="adaptive.date_recovered"&&(!t.details?.page||t.details.page===common.page)&&days.some(day=>day.date===t.details.date)))blockers.push("INFERRED_DATE_REQUIRES_REVIEW");
  if(week&&days.some((day,i)=>{if(!day.date)return false;const d=new Date(week.startDate+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+i);return !Number.isFinite(+d)||day.date!==d.toISOString().slice(0,10);}))blockers.push("DATE_CONFLICT");
  let statistics=null,metadata=null,simulatedDelivery=null;
@@ -35,7 +35,7 @@ export function buildExternalDebugDocument(item,students=[],weeks=[]){
 function recognitionSummary(items,students,weeks){
  const automatic=items.map(i=>i.automatic||buildExternalDebugDocument(i,students,weeks));
  const days=automatic.flatMap(d=>d.detected?.days||[]);
- return {detectedDays:days.filter(d=>d.detected).length,datedDays:days.filter(d=>d.date).length,hoursDays:days.filter(d=>Number(d.hours)>0).length,classifiedDays:days.filter(d=>d.status).length,matchedStudents:automatic.filter(d=>d.student).length,matchedWeeks:automatic.filter(d=>d.week).length,spatialTables:automatic.filter(d=>d.trace?.some(t=>(t.stage==="table.grid"||t.stage==="adaptive.grid")&&t.details?.grid)).length};
+ return {detectedDays:days.filter(d=>d.detected).length,datedDays:days.filter(d=>d.date).length,hoursDays:days.filter(d=>Number(d.hours)>0).length,classifiedDays:days.filter(d=>d.status).length,statusCounts:Object.fromEntries(["laboral","falta","sin_labores","inhabil","evento","sin_clasificar"].map(status=>[status,days.filter(d=>status==="sin_clasificar"?!d.status:d.status===status).length])),pendingReviewDays:days.filter(d=>d.needsReview||!d.status).length,matchedStudents:automatic.filter(d=>d.student).length,matchedWeeks:automatic.filter(d=>d.week).length,spatialTables:automatic.filter(d=>d.trace?.some(t=>(t.stage==="table.grid"||t.stage==="adaptive.grid")&&t.details?.grid)).length};
 }
 export function buildExternalDebugReport(items,students,weeks){
  return {schemaVersion:1,appVersion:VERSION,mode:"debug",dryRun:true,createdAt:new Date().toISOString(),summary:{documents:items.length,ready:items.filter(i=>i.state==="ready").length,errors:items.filter(i=>i.state!=="ready").length,persisted:0,...recognitionSummary(items,students,weeks)},documents:items.map(i=>{const automatic=i.automatic||buildExternalDebugDocument(i,students,weeks);const reviewed=buildExternalDebugDocument(i,students,weeks);return {automatic,reviewed:{...reviewed,trace:undefined,analysisTrace:undefined}};})};
