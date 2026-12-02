@@ -117,30 +117,6 @@
         "loopVideo": true,
         "autoplayAudio": true
       }
-    },
-    {
-      "id": "navidad-2026",
-      "revision": 1,
-      "enabled": true,
-      "presentation": "medium",
-      "trigger": {
-        "type": "on-open",
-        "startDate": "2026-12-24",
-        "endDate": "2026-12-25"
-      },
-      "audience": {
-        "schools": "all",
-        "specialties": "all"
-      },
-      "content": {
-        "title": "¡Feliz Navidad!",
-        "body": "Que disfrutes estos días con las personas que quieres. Gracias por acompañarnos un año más en Educación Dual.",
-        "youtubeId": null,
-        "action": null
-      },
-      "priority": 10,
-      "frequency": "once-per-device",
-      "dismissible": true
     }
   ]
 }
