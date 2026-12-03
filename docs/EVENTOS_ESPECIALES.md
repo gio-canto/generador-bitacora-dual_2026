@@ -1,4 +1,4 @@
-# Eventos especiales · versión 0.70.7
+# Eventos especiales · versión 0.70.8
 
 ## Uso
 
@@ -10,7 +10,7 @@ Los registros históricos de eventos con la antigua modalidad «Sin labores» co
 
 El campo «Lugar o resultado obtenido» aparece en todos los eventos y muestra el ejemplo «1.er lugar, finalista o participación». Puede dejarse vacío. Cuando se captura, se añade al texto sugerido como «Resultado obtenido: ...» y aparece en la actividad del PDF; el alumno conserva la posibilidad de editar manualmente la descripción.
 
-El PDF imprime **EVENTO** como encabezado de la celda de actividades, alinea la descripción como una jornada normal, no aplica fondo gris, deja el horario vacío y coloca el nombre del evento (incluido el nombre personalizado en «Otros») en Área. Los eventos no se suman a las faltas. El aviso del Generador pide informar a Vinculación y al responsable correspondiente, sin dar por acreditada una autorización institucional.
+El PDF imprime **EVENTO** como encabezado de la celda de actividades, centra horizontalmente ese encabezado y alinea la descripción como una jornada normal, no aplica fondo gris, deja el horario vacío y coloca el nombre del evento (incluido el nombre personalizado en «Otros») en Área. Los eventos no se suman a las faltas. El aviso del Generador pide informar a Vinculación y al responsable correspondiente, sin dar por acreditada una autorización institucional.
 
 ## Archivo JSON y visibilidad por plantel
 

@@ -491,7 +491,10 @@ export function drawPdfPage(canvas, p, record, logoImage) {
       3.65,
       p,
     );
-    r.special && r.st !== "evento"
+    r.st === "evento"
+      ? (drawText(c, "EVENTO", xs[1] + widths[1] / 2, y + 3.7, sizes.activity, "bold", "center", "#000", p),
+         styled(c, r.activityLines.slice(1), xs[1] + 1.5, y + 3.7 + 3.38, sizes.activity, 3.38, p))
+      : r.special
       ? centered(
           c,
           r.activityLines,

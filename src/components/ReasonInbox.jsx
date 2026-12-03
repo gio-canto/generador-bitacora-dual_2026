@@ -24,7 +24,7 @@ function ReviewItem({item,onReview}){
   </li>;
 }
 
-export default function ReasonInbox({state,backupPending=false,onReview,onBackup,onNavigate}){
+export default function ReasonInbox({state,backupPending=false,onReview,onBackup,onNavigate,onOpenAbsences}){
   const [open,setOpen]=useState(false);
   const [filter,setFilter]=useState("all");
   const [ignoredRevision,setIgnoredRevision]=useState(0);
@@ -64,6 +64,7 @@ export default function ReasonInbox({state,backupPending=false,onReview,onBackup
   },[open]);
   const close=()=>{setOpen(false);trigger.current?.focus();};
   const navigate=item=>{
+    if(item.action==="absences"){close();onOpenAbsences?.();return;}
     if(item.action==="backup"){onBackup?.();return;}
     if(item.action==="reasons"){const section=document.getElementById("dualReasonReviewSection");if(section){section.open=true;section.scrollIntoView({behavior:"smooth"});}return;}
     close();onNavigate?.(item.action,item.weekId);
@@ -96,10 +97,10 @@ export default function ReasonInbox({state,backupPending=false,onReview,onBackup
                 <button type="button" className="btn" onClick={()=>navigate(item)}>
                   {item.action==="backup"?"Guardar respaldo":item.action==="reasons"?"Revisar motivos":"Ver detalles"}
                 </button>
-                <button type="button" className="btn" onClick={()=>{
+                {item.action!=="absences"&&<button type="button" className="btn" onClick={()=>{
                   ignoreInboxNotice(window.localStorage,item,state,{now:clock});
                   setIgnoredRevision(x=>x+1);
-                }}>{item.severity==="info"?"Ocultar":"Omitir por ahora"}</button>
+                }}>{item.severity==="info"?"Ocultar":"Omitir por ahora"}</button>}
               </div>
             </li>)}
           </ul>:<div className="dual-inbox-empty" role="status">

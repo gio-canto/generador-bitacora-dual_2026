@@ -37,14 +37,13 @@ describe("expediente individual histórico v0.55",()=>{
       pending:1,upcoming:1,onTime:1,late:0,
       deliveryRate:50,onTimeRate:50,
       totalHours:20,averageHours:10,minHours:10,maxHours:10,
-      absences:2,knownDays:8,weeksWithStats:2,attendanceRate:67,
+      absences:0,knownDays:6,weeksWithStats:2,attendanceRate:100,
     });
     expect(result.pendingWeeks).toHaveLength(1);
     expect(result.timeline.map(item=>item.id)).toEqual(["3","2","1"]);
     expect(result.timeline[0].state).toBe("en_plazo");
-    expect(result.timeline[1].days[1].reason).toMatch(/Festival Académico/);
-    expect(result.byCause).toHaveLength(1);
-    expect(result.byCause[0].count).toBe(2);
+    expect(result.timeline[1].days[1]).toMatchObject({status:"excluded",reason:""});
+    expect(result.byCause).toHaveLength(0);
     expect(result.monthly).toHaveLength(2);
   });
   it("no inventa horas o faltas si una entrega carece de jornadas",()=>{

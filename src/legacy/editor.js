@@ -1,3 +1,4 @@
+import {hasCompleteWeek,fillWeeklyAbsences} from "../services/weekly-absence.js";
 import {eventsForSchool,specialEventById,specialEventText,EVENT_PHASE_LABELS,validSpecialEvent,specialEventTitle,bitacoraRowPresentation} from "../services/special-events.js";
 import { validDate, validTime, weekDates, waitingWeekEntries, LIMBO_DAY_DESCRIPTION } from "../domain/records.js";
 import {
@@ -920,6 +921,33 @@ export function startEditor() {
       card.querySelector(".day-grid").after(section);
     }
 
+    function addWeeklyAbsenceControl(host){
+      if(isWaitingForCompany()||!hasCompleteWeek(entries))return;
+      const section=document.createElement("div");
+      section.className="weekly-absence";
+      const allAbsent=entries.every(e=>e.status==="falta");
+      section.innerHTML='<label class="weekly-absence-check"><input type="checkbox" id="weeklyAbsenceToggle" aria-controls="weeklyAbsenceFields" aria-expanded="false"> Falté toda la semana</label>'+
+        (allAbsent?'<small>Las cuatro jornadas están registradas como falta.</small>':'')+
+        '<div id="weeklyAbsenceFields" class="weekly-absence-fields" hidden><label for="weeklyAbsenceReason">¿Por qué faltaste?</label><select id="weeklyAbsenceReason"><option value="">Selecciona el motivo…</option>'+
+        reasonsForStatus("falta").map(r=>'<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.label)+'</option>').join("")+
+        '<option value="other">Otro motivo</option></select><textarea id="weeklyAbsenceCustom" maxlength="900" aria-label="Motivo personalizado" placeholder="Escribe el motivo de la inasistencia" hidden></textarea><button type="button" id="weeklyAbsenceApply" class="btn" disabled>Aplicar a los cuatro días</button></div>';
+      host.appendChild(section);
+      const toggle=section.querySelector("#weeklyAbsenceToggle"),fields=section.querySelector("#weeklyAbsenceFields"),reason=section.querySelector("#weeklyAbsenceReason"),custom=section.querySelector("#weeklyAbsenceCustom"),apply=section.querySelector("#weeklyAbsenceApply");
+      toggle.addEventListener("change",()=>{fields.hidden=!toggle.checked;toggle.setAttribute("aria-expanded",String(toggle.checked));if(toggle.checked)reason.focus();});
+      function update(){custom.hidden=reason.value!=="other";apply.disabled=!reason.value||(reason.value==="other"&&!custom.value.trim());}
+      reason.addEventListener("change",update);custom.addEventListener("input",update);
+      apply.addEventListener("click",()=>{
+        let replacement;
+        try{replacement=fillWeeklyAbsences(entries,reason.value,custom.value);}
+        catch(error){showGuardAlert("Revisa el motivo",error.message);return;}
+        const snapshot=entries,before=buildPageModel();
+        entries=replacement;
+        const after=buildPageModel();
+        if(!after.fits&&(before.fits||after.bottom>before.bottom+.01)){entries=snapshot;notifySpaceLimit();return;}
+        renderDays();markDirty();updatePreview();refreshLineLimits();
+      });
+    }
+
     function renderDays() {
       const host = $("#days");
       host.innerHTML = "";
@@ -928,6 +956,7 @@ export function startEditor() {
           '<div class="empty">Selecciona una fecha y genera de martes a viernes, o agrega un día manualmente.</div>';
         return;
       }
+      addWeeklyAbsenceControl(host);
       entries.forEach((e, i) => {
         if (e.status === "inhabil") e.activity = INHABIL_JUSTIFICATION;
         const card = document.createElement("div");
@@ -2513,7 +2542,10 @@ export function startEditor() {
           3.65,
           p,
         );
-        r.special && r.st !== "evento"
+        r.st === "evento"
+          ? (drawText(c, "EVENTO", xs[1] + widths[1] / 2, y + 3.7, sizes.activity, "bold", "center", "#000", p),
+             styled(c, r.activityLines.slice(1), xs[1] + 1.5, y + 3.7 + 3.38, sizes.activity, 3.38, p))
+          : r.special
           ? centered(
               c,
               r.activityLines,

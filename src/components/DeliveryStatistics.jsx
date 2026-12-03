@@ -1,3 +1,4 @@
+import {generalizedAbsences,ABSENCE_DOCUMENTS,ABSENCE_REASON_OPTIONS} from "../services/absence-justifications.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AnimatedValue from "./AnimatedValue.jsx";
 import StudentInsights from "./StudentInsights.jsx";
@@ -10,7 +11,7 @@ import "../delivery-statistics.css";
 
 const fmt = (n, digits = 0) => Number(n || 0).toLocaleString("es-MX", { maximumFractionDigits:digits });
 const hours = value => value == null ? "—" : fmt(value, 1) + " h";
-const STAT_SECTIONS=[["summary","Resumen"],["attendance","Asistencia"],["companies","Empresas"],["groups","Grupos"],["students","Alumnos"],["milestones","Hitos"],["history","Histórico"]];
+const STAT_SECTIONS=[["summary","Resumen"],["attendance","Asistencia"],["absences","Faltas generalizadas"],["companies","Empresas"],["groups","Grupos"],["students","Alumnos"],["milestones","Hitos"],["history","Histórico"]];
 const COLORS = ["#0071e3","#d97979","#e3a244","#929aa6","#8b75c3","#2a9e92","#cf7ea5"];
 
 function Breakdown({ items, empty = "Sin datos en el periodo" }) {
@@ -95,6 +96,7 @@ export default function DeliveryStatistics({ state, onBack, onReportStudent, onR
   const [company,setCompany] = useState("");
   const [metric,setMetric] = useState("hours");
   const [section,setSection] = useState("summary");
+  const [absenceFilters,setAbsenceFilters]=useState({studentId:"",priority:"",decision:"",document:"",reasonCode:""});
   const mobileNavRef=useRef(null);
   const [filtersOpen,setFiltersOpen] = useState(false);
   const specialties = [...new Set(state.students.map(student=>student.specialty).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
@@ -103,6 +105,7 @@ export default function DeliveryStatistics({ state, onBack, onReportStudent, onR
 
   // El panel y el PDF comparten exactamente la misma fuente de estadísticas.
   const data = useMemo(() => calculateDeliveryStatistics(state,filters),[state,period,weekId,month,specialty,company]);
+  const absences=generalizedAbsences(state,{...filters,...absenceFilters});
   const lifetime = useMemo(() => calculateDualLifetimeStatistics(state,{specialty,company}),[state,specialty,company]);
   const daily = [
     {label:"Con labores",value:data.daily.laboral,color:COLORS[0]},
@@ -310,6 +313,7 @@ export default function DeliveryStatistics({ state, onBack, onReportStudent, onR
     </section>
 
     </>}
+    {section==="absences"&&<section className="ds-panel"><h2>Faltas generalizadas</h2><p>Estadística de inasistencias, independiente del expediente y del Dual Score.</p><div className="absence-document-grid">{[["studentId","Alumno",state.students.filter(s=>(!specialty||s.specialty===specialty)&&(!company||s.company===company)).map(s=>[s.id,s.name])],["priority","Prioridad",[["alta","Alta"],["media","Media"],["baja","Baja"]]],["decision","Clasificación",[["justified","Justificada"],["unjustified","No justificada"],["pending","Pendiente"]]],["document","Documento",ABSENCE_DOCUMENTS],["reasonCode","Motivo",ABSENCE_REASON_OPTIONS]].map(([key,label,options])=><label key={key}>{label}<select value={absenceFilters[key]} onChange={e=>setAbsenceFilters(v=>({...v,[key]:e.target.value}))}><option value="">Todos</option>{options.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select></label>)}</div><Metric name="Total de faltas" value={fmt(absences.total)}/><Breakdown items={[{label:"Justificadas",value:absences.justified,color:"#27865b"},{label:"No justificadas",value:absences.unjustified,color:"#b84040"},{label:"Pendientes",value:absences.pending,color:"#a87624"}]}/><Metric name="Comprobantes pendientes de faltas justificadas" value={fmt(absences.documentsPending)}/></section>}
     {section==="attendance"&&<div className="ds-two-column">
       <section className="ds-panel"><h2>Asistencia y jornadas</h2><Breakdown items={daily}/></section>
       <section className="ds-panel"><h2>Entregas</h2><Breakdown items={deliveries}/></section>
