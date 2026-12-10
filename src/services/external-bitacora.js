@@ -571,3 +571,9 @@ export function applyExternalLearning(extracted,examples=[],studentId="") {
  const options=[...new Set(applicable.map(example=>externalClean(example.confirmedCompany)).filter(Boolean))];
  return options.length===1?{...extracted,company:options[0]}:extracted;
 }
+
+/** Same student and week require review; different photographs may be corrections. */
+export function possibleExternalDuplicate(form,other){
+ return Boolean(form?.studentId&&form?.weekId&&other?.studentId&&other?.weekId&&
+   form.studentId===other.studentId&&form.weekId===other.weekId);
+}
