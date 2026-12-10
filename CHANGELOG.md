@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.9 · Jornadas sin labores · 2026-12-09
+
+- Captura semanal de falta o sin labores en el Generador y Registro Dual, con controles diferenciados y un motivo para las cuatro jornadas.
+- Se amplía el reconocimiento de cierres por vacaciones de la empresa, conservando el código de motivo existente.
+
 ## 0.70.8 · Captura de jornadas · 2026-12-01
 
 - Se centra el encabezado EVENTO en la celda de actividades del PDF, conservando la alineación de la descripción.

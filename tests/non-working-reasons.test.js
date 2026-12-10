@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import {classifyReason} from "../src/services/reason-classifier.js";
 import reasons from "../src/data/non-working-reasons.json";
 
 describe("catálogo de motivos frecuentes de Sin labores", () => {
@@ -35,4 +36,9 @@ describe("catálogo de motivos frecuentes de Sin labores", () => {
       "statutory_labor_holiday",
     ]));
   });
+});
+
+it("reconoce que la empresa salió de vacaciones sin cambiar su código",()=>{
+  expect(classifyReason("sin_labores","La empresa salió de vacaciones")).toMatchObject({id:"collective_vacation",code:17});
+  expect(classifyReason("falta","La empresa salió de vacaciones")?.id).not.toBe("collective_vacation");
 });

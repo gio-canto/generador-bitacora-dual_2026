@@ -365,3 +365,25 @@ it("mantiene plegada y apagada la firma si ya se presentó y no se activó", asy
     "desactivada",
   );
 });
+
+it("aplica cuatro jornadas sin labores desde el editor", async () => {
+  localStorage.clear();
+  localStorage.setItem("bitacora_dual_onboarding_v3","skipped");
+  render(<App />);
+  const $ = id => document.getElementById(id);
+  await waitFor(()=>expect($("weekBtn")).toBeTruthy());
+  fireEvent.change($("weekDate"),{target:{value:"2026-12-01"}});
+  fireEvent.click($("weekBtn"));
+  expect(document.querySelectorAll("#days .day-card")).toHaveLength(4);
+  fireEvent.click(document.querySelector('[data-weekly-status="falta"]'));
+  fireEvent.change($("weeklyAbsenceReason"),{target:{value:"illness"}});
+  fireEvent.click(document.querySelector('[data-weekly-status="sin_labores"]'));
+  expect($("weeklyAbsenceReason").value).toBe("");
+  expect($("weeklyAbsenceApply").disabled).toBe(true);
+  expect([...$("weeklyAbsenceReason").options].map(o=>o.value)).not.toContain("illness");
+  fireEvent.change($("weeklyAbsenceReason"),{target:{value:"collective_vacation"}});
+  fireEvent.click($("weeklyAbsenceApply"));
+  expect([...document.querySelectorAll('#days [data-key="status"]')].map(el=>el.value)).toEqual(Array(4).fill("sin_labores"));
+  expect([...document.querySelectorAll('#days [data-key="activity"]')].every(el=>el.value.includes("periodo vacacional"))).toBe(true);
+  expect([...document.querySelectorAll('#days [data-key="start"],#days [data-key="end"]')].every(el=>!el.value)).toBe(true);
+});

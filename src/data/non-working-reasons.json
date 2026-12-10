@@ -334,15 +334,25 @@
   },
   {
     "id": "collective_vacation",
-    "label": "Vacaciones colectivas de la empresa",
-    "text": "La empresa permaneció cerrada por un periodo de vacaciones colectivas establecido en su calendario interno.",
+    "label": "Vacaciones de la empresa (cierre vacacional)",
+    "text": "No se realizaron labores debido al periodo vacacional de la empresa y a la suspensión temporal de sus actividades.",
     "code": 17,
     "keywords": [
       "vacaciones colectivas",
       "vacaciones de la empresa",
       "periodo vacacional de la empresa",
       "cierre vacacional",
-      "vacaciones del personal"
+      "vacaciones del personal",
+      "la empresa salio de vacaciones",
+      "la empresa se fue de vacaciones",
+      "la empresa esta de vacaciones",
+      "la empresa estuvo de vacaciones",
+      "la empresa entro en vacaciones",
+      "el personal salio de vacaciones",
+      "cierre por vacaciones",
+      "cerraron por vacaciones",
+      "periodo vacacional del organismo",
+      "periodo vacacional de la institucion"
     ]
   },
   {
