@@ -3,7 +3,7 @@ import {reviewSteps,reviewIssues,reviewHours} from "../services/external-guided-
 import {buildExternalDebugDocument,downloadExternalDebug,fileDebugIdentity,buildExternalDebugReport} from "../services/external-debug.js";
 import {useEffect,useRef,useState} from "react";
 import {EXTERNAL_MAX_FILES,extractExternalFields,suggestExternalStudent,applyExternalLearning,externalCompanyOptions,suggestExternalCompany,resolveExternalCompany,externalKey,
-  externalDaysToStatistics,alignExternalDaysToWeek,analyzeExternalDocument} from "../services/external-bitacora.js";
+  externalDaysToStatistics,alignExternalDaysToWeek,analyzeExternalDocument,possibleExternalDuplicate} from "../services/external-bitacora.js";
 import {readExternalBitacora,createExternalWorker,externalFileKind} from "../services/external-ocr.js";
 import {reasonsForStatus,MANUAL_DAYS} from "../services/manual-statistics.js";
 import {eventsForSchool,EVENT_PHASE_LABELS,specialEventByCode} from "../services/special-events.js";
@@ -34,6 +34,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const busyRef=useRef(busy);busyRef.current=busy;
  const fileRef=useRef(null),photoRef=useRef(null),scrollRef=useRef(null),originalRef=useRef(null),dataRef=useRef(null);
  const item=items[selected]||null;
+ const duplicates=items.filter(x=>x!==item&&x.state==="ready"&&possibleExternalDuplicate(item?.form,x.form));
  const events=eventsForSchool(school);
  const companyOptions=externalCompanyOptions(students);
  const selectedWeek=weeks.find(week=>week.id===item?.form?.weekId);
@@ -213,7 +214,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
  const reanalyze=()=>{
    const analysis=analyzeExternalDocument(item.text,weeks,undefined,{school});
    const selectedYear=weeks.find(week=>week.id===item.form.weekId)?.startDate?.slice(0,4);
-   const extracted=selectedYear?extractExternalFields(item.text,{referenceYear:Number(selectedYear)}):analysis.extracted;
+   const extracted=selectedYear?extractExternalFields(item.text,{referenceYear:Number(selectedYear),school}):analysis.extracted;
    const learned=applyExternalLearning(extracted,learningExamples,item.form.studentId);
    updateItem({...item,observedName:extracted.name,observedCompany:extracted.company,
      form:{...item.form,name:extracted.name,company:suggestExternalCompany(learned,students,item.form.studentId),
@@ -270,7 +271,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
        <input id="external-files" ref={fileRef} type="file" multiple accept=".pdf,.docx,application/pdf,image/*,.heic,.heif" onChange={onFiles} disabled={busy}/>
        <label className="btn external-upload-btn" htmlFor="external-camera">Tomar fotografía</label>
        <input id="external-camera" ref={photoRef} type="file" accept="image/*" capture="environment" onChange={onFiles} disabled={busy}/>
-       <span className="external-upload-tip">PDF, Word o imagen · hasta 12 archivos</span>
+       <span className="external-upload-tip">PDF, Word o imagen · hasta {EXTERNAL_MAX_FILES} archivos</span>
      </div>
      {busy&&!desktop&&<div className="external-loading-layer" role="status" aria-live="polite" aria-label="Leyendo bitácoras externas">
        <div className="external-loading-content">
@@ -287,7 +288,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
          {items.map((x,i)=><button key={x.key} role="tab" type="button"
            aria-selected={i===selected} className={"external-queue-item "+(i===selected?"active":"")}
            onClick={()=>{setSelected(i);setError("");setNotice("");}}>
-           {x.filename}{x.state==="error"?" · Error":x.reviewConfirmedAt?" · Revisada":""}
+           {x.filename}{x.state==="error"?" · Error":x.reviewConfirmedAt?" · Revisada":""}{x.state==="ready"&&items.some(y=>y!==x&&y.state==="ready"&&possibleExternalDuplicate(x.form,y.form))?" · Posible duplicado":""}
          </button>)}
        </div>
        {item&&<div className="external-review external-guided-review">
@@ -301,6 +302,7 @@ export default function ExternalBitacoraDialog({students,weeks,school,loadPdfJs,
            </details>}
          </section>
          <div className="external-data" ref={dataRef}>
+           {duplicates.length>0&&<p className="external-notice" role="alert">Posible duplicado: coincide el alumno y la semana con {duplicates.map(x=>x.filename).join(", ")}. Compara los originales antes de registrar.</p>}
            {item.state==="error"?<div role="alert"><strong>No se pudo leer este documento.</strong><p>{item.message}</p>
                <p>Puedes capturar la entrega mediante el registro manual mientras consigues otra imagen.</p></div>:
              <>

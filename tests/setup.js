@@ -4,12 +4,16 @@ import {existsSync} from "node:fs";
 
 // Las métricas tipográficas del PDF deben ser estables en Linux CI.
 // Alias de pruebas, sin cambiar las fuentes de la aplicación en producción.
-for(const [file,family] of [
-  ["/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf","Times New Roman"],
-  ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","Segoe Script"],
-]){
-  if(existsSync(file))GlobalFonts.registerFromPath(file,family);
+const liberationDirs = [
+  "/usr/share/fonts/truetype/liberation",
+  "/usr/share/fonts/truetype/liberation2",
+];
+for (const style of ["Regular", "Bold", "Italic", "BoldItalic"]) {
+  const file = liberationDirs.map(dir => `${dir}/LiberationSerif-${style}.ttf`).find(existsSync);
+  if (file) GlobalFonts.registerFromPath(file, "Times New Roman");
 }
+const scriptFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+if (existsSync(scriptFont)) GlobalFonts.registerFromPath(scriptFont, "Segoe Script");
 const canvases = new WeakMap();
 HTMLCanvasElement.prototype.getContext = function () {
   let c = canvases.get(this);

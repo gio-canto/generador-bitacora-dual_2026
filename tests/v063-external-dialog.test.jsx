@@ -62,8 +62,9 @@ describe("v0.63.0 · lector externo adaptado a escritorio y móvil",()=>{
      new File(["b"],"dos.docx",{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})
    ]}});
    await waitFor(()=>expect(readExternalBitacora).toHaveBeenCalledTimes(2));
-   expect(await screen.findByRole("tab",{name:"uno.pdf"})).toBeTruthy();
-   expect(screen.getByRole("tab",{name:"dos.docx"})).toBeTruthy();
+   expect(await screen.findByRole("tab",{name:"uno.pdf · Posible duplicado"})).toBeTruthy();
+   expect(screen.getByRole("tab",{name:"dos.docx · Posible duplicado"})).toBeTruthy();
+   expect(screen.getByRole("alert").textContent).toContain("dos.docx");
    const css=readFileSync("src/external-bitacora.css","utf8");
    expect(css).toContain("@media(max-width:480px)");
    expect(css).toContain("100dvh");

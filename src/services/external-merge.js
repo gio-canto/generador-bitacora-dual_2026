@@ -16,6 +16,7 @@ export function externalTranscriptQuality(text){
    parsed.days.filter(d=>d.hours).length*9+
    parsed.days.filter(d=>nonWork.has(d.status)).length*7+
    parsed.days.filter(d=>meaningfulActivity(d.activity).length>=10).length*2+
+   parsed.days.filter(d=>d.area).length*2+
    (parsed.name?7:0)+(parsed.company?4:0)-
    parsed.days.filter(d=>d.needsReview).length*5;
 }
@@ -59,6 +60,7 @@ function mergeExternalPageTextCore(primary,secondary){
      timeBlocks:nonWork.has(selectedStatus)?[]:preferredTime.timeBlocks||[],
      status:selectedStatus,
      activity:selectedActivity,
+     area:old.area||newer.area||"",
    };
  });
  if(conflicts)return externalTranscriptQuality(additional)>externalTranscriptQuality(base)+20?additional:base;
@@ -82,6 +84,7 @@ function mergeExternalPageTextCore(primary,secondary){
    else if(day.status==="falta"&&!/inasistencia|falta|no asist/i.test(day.activity))
      lines.push("Inasistencia");
    if(day.activity)lines.push("Actividades: "+day.activity);
+   if(day.area)lines.push("Área: "+day.area);
  });
  const merged=lines.join("\n");
  return externalTranscriptQuality(merged)>=Math.max(

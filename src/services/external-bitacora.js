@@ -7,7 +7,7 @@ import {eventsForSchool,specialEventByCode} from "./special-events.js";
  */
 const DAYS=["martes","miercoles","jueves","viernes"];
 const MONTHS={enero:1,febrero:2,marzo:3,abril:4,mayo:5,junio:6,julio:7,agosto:8,septiembre:9,setiembre:9,octubre:10,noviembre:11,diciembre:12};
-export const EXTERNAL_MAX_FILES=12;
+export const EXTERNAL_MAX_FILES=24;
 export const EXTERNAL_TEXT_LIMIT=20000;
 export const externalClean=value=>String(value??"").replace(/\r/g,"").replace(/[ \t\u00a0]+/g," ").trim();
 export const externalKey=value=>externalClean(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
@@ -105,14 +105,16 @@ function getName(lines){
  const labeled=lines.map(line=>String(line).match(/\bnombre\s*(?:completo\s*)?del\s*(?:alumno|estudiante)\s*[:\-]?\s*(.+)$/i)?.[1]).find(Boolean);
  const header=lines.slice(0,35).filter(line=>!/\b(?:firma|actividades realizadas)\b/i.test(line));
  const damagedLabel=header.map(line=>String(line).match(/^\s*(?:[\W\d]{0,5})(?:[a-záéíóúñ]{1,8}\s+){0,3}(?:del|de)\s*(?:alumno|estudiante)\s*:\s*([^\s].+)$/i)?.[1]).find(Boolean);
- const found=labeled||damagedLabel||lineField(lines.filter(line=>!/\bnombre\s*de\s*la\s*empresa\b/i.test(line)),"(?:nombre(?: completo)?(?: del (?:alumno|estudiante))?|alumno\\s*\\(a\\)|alumno|estudiante|aprendiz)");
- if(!found||/^(?:de la empresa|empresa|de empresa)\s*:/i.test(found))return "";
+ const splitLabel=header.some(line=>/\bnombre\s+del\s+alumn\s*$/i.test(line))?header.map(line=>line.match(/^\s*o\s*:\s*(\S.+)$/i)?.[1]).find(Boolean):"";
+ const found=labeled||damagedLabel||splitLabel||lineField(lines.filter(line=>!/\bnombre\s*de\s*la\s*empresa\b/i.test(line)),"(?:nombre(?: completo)?(?: del (?:alumno|estudiante))?|alumno\\s*\\(a\\)|alumno|estudiante|aprendiz)");
+ if(!found||/^(?:del alumn(?:o)?\s*:?\s*$|de la empresa\s*:|empresa\s*:|de empresa\s*:)/i.test(found))return "";
  return found.replace(/\s+(?:grupo|semestre|especialidad)\s*:.*/i,"").trim().slice(0,120);
 }
 function getCompany(lines){
  const labeled=lines.map(line=>String(line).match(/\bnombre\s*de\s*la\s*empresa\s*[:\-]?\s*(.+)$/i)?.[1]).find(Boolean);
  const damaged=lines.slice(0,35).map(line=>String(line).match(/^\s*(?:[\W\d]{0,5})(?:[a-záéíóúñ]{1,8}\s+){1,3}empresa\s*:\s*(\S.+)$/i)?.[1]).find(Boolean);
- return (labeled||damaged||lineField(lines,"(?:empresa|instituci[oó]n receptora|unidad econ[oó]mica|centro de trabajo|raz[oó]n social)")).trim().slice(0,160);
+ const splitLabel=lines.slice(0,35).some(line=>/\bnombre\s+de\s+la\s+emp\W*$/i.test(line))?lines.slice(0,35).map(line=>line.match(/^\s*resa\s*:\s*(\S.+)$/i)?.[1]).find(Boolean):"";
+ return (labeled||damaged||splitLabel||lineField(lines,"(?:empresa|instituci[oó]n receptora|unidad econ[oó]mica|centro de trabajo|raz[oó]n social)")).trim().slice(0,160);
 }
 /** Solo toma horas de celdas/etiquetas de horario, no de frases sobre actividades. */
 export function timeTextFromExternalSegment(lines){
@@ -133,7 +135,7 @@ function activityFromChunk(lines){
  const idx=lines.findIndex(l=>/^\s*(?:actividad(?:es)?(?: realizadas)?|descripci[oó]n|labores)\s*[:\-]/i.test(l));
  if(idx>=0){
    const first=lines[idx].replace(/^[^:\-]+[:\-]\s*/,"");
-   return externalClean([first,...lines.slice(idx+1)].join(" ")).slice(0,900);
+   return externalClean([first,...lines.slice(idx+1).filter(line=>!/^\s*(?:[aá]rea|departamento|secci[oó]n|horarios?|entrada|salida|firma)\s*:/i.test(line))].join(" ")).slice(0,900);
  }
  return externalClean(lines.filter(line=>!/(?:nombre|empresa|fecha|entrada|salida|hora|semestre|grupo|firma|área|area|depto)\s*:/i.test(line))
     .map(line=>line.replace(DATE_GLOBAL,"").replace(/\b\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?/gi,""))
@@ -156,7 +158,7 @@ function inferBasicExternalStatus(text,times={hours:""},activity=""){
 }
 const EVENT_ALIASES={
  festival:["festival academico","festival academico dgeti","festival academico dgti"],
- prototipos:["concurso nacional de prototipos","concurso de prototipos","prototipos y proyectos de emprendimiento","cnpype"],
+ prototipos:["festival academico de prototipos","concurso nacional de prototipos","concurso de prototipos","prototipos y proyectos de emprendimiento","cnpype"],
  enac:["enac","encuentro nacional de arte y cultura","encuentro de arte y cultura"],
  civico:["encuentro nacional civico","encuentro civico"],
  deportivo:["encuentro nacional deportivo","encuentro deportivo"],
@@ -177,15 +179,17 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
  const key=externalKey(source.replace(DATE_GLOBAL,"").replace(/^\s*(?:actividades(?: realizadas)?|estado|motivo|justificaci[oó]n)\s*:\s*/gim,"").replace(/^(?:fecha|dia|jornada)?\s*(?:martes|mi[eé]rcoles|jueves|viernes)\s*[,:\-]?\s*/gim,""));
  const hasHours=Number(times?.hours)>0&&!times?.ambiguous;
  const evidence=[];
- const explicitAbsence=/\b(?:no asisti|no pude asistir|no me presente|no acudi|no pude acudir|falte|inasistencia|ausencia del alumno|falta justificada|falta injustificada|no fui a (?:la empresa|trabajar|laborar))\b/.test(key)||/^(?:falta|ausencia)$/.test(key);
+ const explicitAbsence=/\b(?:no asisti|no pude asistir|no me presente|no acudi|no pude acudir|falte|inasistencia|ausencia del alumno|permiso (?:a|de|para) faltar|dia otorgado con permiso|falta justificada|falta injustificada|no fui a (?:la empresa|trabajar|laborar))\b/.test(key)||/^(?:falta|ausencia)$/.test(key);
  const suspension=/\b(?:empresa cerrada|la empresa (?:cerro|no abrio|suspendio|cancelo)|no abrio la empresa|nos (?:indicaron|pidieron|dijeron) (?:que )?no (?:asistir|asistieramos|ir|fueramos|presentarnos)|nos dieron (?:el dia libre|descanso)|no (?:nos )?asignaron (?:trabajo|actividades)|no habia actividades programadas|no se programaron actividades|sin actividades asignadas)\b/.test(key);
  const local=/\b(?:en el laboratorio|en la sala|en el area|en el departamento|en el salon)\b/.test(key);
  const internalHoliday=/\b(?:dia festivo de la empresa|festivo interno|descanso de la empresa|descanso del calendario laboral)\b/.test(key);
  const base=inferBasicExternalStatus(source,times,activity);
+ const prototypePresentation=/\b(?:fuimos|acudimos|nos presentamos|me presente|fui) (?:al cbtis|a la escuela|al plantel|en el cbtis)(?: \d+)? (?:a|para) presentar (?:[a-z]+ ){0,4}prototipos?\b|\bpresentamos (?:[a-z]+ ){0,4}prototipos? (?:en el cbtis|en la escuela|en el plantel)\b/.test(key);
+ const prototypeEvent=prototypePresentation||containsPhrase(key,"festival academico de prototipos");
  const candidates=eventsForSchool(school).filter(ev=>ev.id!=="otros"&&
-   [ev.label,...(EVENT_ALIASES[ev.id]||[])].some(a=>containsPhrase(key,a)));
+   (prototypeEvent?ev.id==="prototipos":[ev.label,...(EVENT_ALIASES[ev.id]||[])].some(a=>containsPhrase(key,a))));
  const attendanceContext=explicitEventParticipation.test(key.replace(/\bno (?:asisti|asistimos|acudi|acudimos|participe|participamos)\b/g,""));
- const eventContext=attendanceContext||(!hasHours&&/^(?:festival academico|concurso (?:nacional de prototipos|de prototipos|de conocimientos)|enac|encuentro (?:nacional )?(?:de arte y cultura|civico|deportivo)|olimpiada mexicana de (?:matematicas|informatica))\b/.test(key));
+ const eventContext=prototypePresentation||attendanceContext||(!hasHours&&/^(?:festival academico|concurso (?:nacional de prototipos|de prototipos|de conocimientos)|enac|encuentro (?:nacional )?(?:de arte y cultura|civico|deportivo)|olimpiada mexicana de (?:matematicas|informatica))\b/.test(key));
  const explicitOther=EVENT_ALIASES.otros.some(a=>containsPhrase(key,a));
  const reportedWork=/\b(?:realice|realizamos|trabaje|trabajamos|lleve a cabo|elabore|elaboramos|archive|archivamos|controle|capturamos|registre|registramos|control de inventario|envio de correos|orden de expedientes|limpieza de almacen|facturas|conciliacion de cortes|clasificar y ordenar|captura de datos|atencion a clientes)\b/.test(work);
  let status="",event=null,needsReview=false,rule="insufficient_evidence";
@@ -231,7 +235,7 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
    if(phases.length===1&&event.phases.includes(phases[0]))eventPhase=phases[0];
    else if(!event.phases.includes("no_aplica")){needsReview=true;eventPhase="no_aplica";}
    else if(phases.length)needsReview=true;
-   const disciplines=event.disciplines.filter(x=>x!=="No aplica"&&containsPhrase(key,x));
+   const disciplines=event.disciplines.filter(x=>x!=="No aplica"&&(containsPhrase(key,x)||(externalKey(x)==="desarrollo de software"&&containsPhrase(key,"desarrollo software"))));
    if(disciplines.length===1)eventDiscipline=disciplines[0];
    else if(disciplines.length>1)needsReview=true;
    eventResult=(source.match(/(?:resultado(?: obtenido)?|puesto obtenido|lugar obtenido)\s*:\s*([^\n]+)/i)?.[1]||source.match(/\b(?:primer|primero|segundo|tercer|tercero|cuarto|quinto|\d+(?:er|ro|do|to|[.º°])?)\s+lugar\b/i)?.[0]||"").trim().slice(0,120);
@@ -399,8 +403,10 @@ function limitedDistance(a,b,limit){
 }
 /** Compara nombres OCR de forma conservadora: un único candidato separado del segundo. */
 export function suggestExternalStudent(extracted,students=[],trace){
- const name=externalKey(extracted?.name);
- const doc=externalKey(extracted?.text||"");
+ const name=externalKey(extracted?.name).replace(/^(?:del al umno|del alumno|al umno|alumno)\s+/,"");
+ const headerLines=String(extracted?.text||"").split(/\n/).slice(0,35);
+ const headerEnd=headerLines.findIndex(line=>/^\s*(?:firma|actividades(?: realizadas)?|fecha|martes|mi[eé]rcoles|jueves|viernes|\d{1,2}[/.-]\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(line));
+ const doc=externalKey(headerLines.slice(0,headerEnd<0?headerLines.length:headerEnd).join(" "));
  if(name){
    const known=students.flatMap(student=>
      [student.name,...(student.aliases||[])].map(alias=>({student,key:externalKey(alias)})));
@@ -434,7 +440,7 @@ export function suggestExternalStudent(extracted,students=[],trace){
  }
  const matches=students.filter(student=>
    [student.name,...(student.aliases||[])].map(externalKey)
-     .filter(key=>key.length>=12).some(key=>doc.includes(key)));
+     .filter(key=>key.length>=12&&key.split(" ").length>=3).some(key=>(" "+doc+" ").includes(" "+key+" ")));
  trace?.("student.document_matches",{ids:matches.map(x=>x.id)});
  return matches.length===1?matches[0].id:"";
 }
@@ -564,4 +570,10 @@ export function applyExternalLearning(extracted,examples=[],studentId="") {
    (!studentId||example.studentId===studentId));
  const options=[...new Set(applicable.map(example=>externalClean(example.confirmedCompany)).filter(Boolean))];
  return options.length===1?{...extracted,company:options[0]}:extracted;
+}
+
+/** Same student and week require review; different photographs may be corrections. */
+export function possibleExternalDuplicate(form,other){
+ return Boolean(form?.studentId&&form?.weekId&&other?.studentId&&other?.weekId&&
+   form.studentId===other.studentId&&form.weekId===other.weekId);
 }

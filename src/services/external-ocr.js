@@ -162,6 +162,37 @@ async function recognizeExternalPhoto(worker,canvas,trace=()=>{}){
    return {...best,passes:[first,next],data:{...best.data,text:merged||best.data?.text||""}};
  }finally{enhanced.width=1;enhanced.height=1;}
 }
+// Retry quarter turns only when the original cannot establish document identity or dates.
+async function recognizeOrientedExternalPhoto(worker,canvas,trace,signal){
+ let bestCanvas=canvas,best=await recognizeExternalPhoto(worker,canvas,trace);
+ const fields=extractExternalFields(best?.data?.text||"");
+ if(fields.recognized>=2||fields.name&&fields.company)return {canvas,best};
+ try{
+   for(const degrees of [90,270,180]){
+     if(signal?.aborted)throw new Error("Lectura cancelada.");
+     const rotated=document.createElement("canvas");
+     const quarter=degrees!==180;
+     rotated.width=quarter?canvas.height:canvas.width;
+     rotated.height=quarter?canvas.width:canvas.height;
+     try{
+       const ctx=rotated.getContext("2d");
+       ctx.translate(rotated.width/2,rotated.height/2);
+       ctx.rotate(degrees*Math.PI/180);
+       ctx.drawImage(canvas,-canvas.width/2,-canvas.height/2);
+       const result=await worker.recognize(rotated,{}, {text:true,blocks:true});
+       const parsed=extractExternalFields(result?.data?.text||"");
+       const quality=externalOcrQuality(result);
+       trace("ocr.orientation",{degrees,quality,recognized:parsed.recognized});
+       if(quality>externalOcrQuality(best)+10&&(parsed.recognized>=2||parsed.name&&parsed.company)){
+         if(bestCanvas!==canvas){bestCanvas.width=1;bestCanvas.height=1;}
+         bestCanvas=rotated;best=result;
+       }
+       if(parsed.recognized>=3&&parsed.name&&parsed.company&&bestCanvas===rotated)break;
+     }finally{if(bestCanvas!==rotated){rotated.width=1;rotated.height=1;}}
+   }
+   return {canvas:bestCanvas,best};
+ }catch(error){if(bestCanvas!==canvas){bestCanvas.width=1;bestCanvas.height=1;}throw error;}
+}
 /** PDF.js marca el fin de línea DESPUÉS del fragmento actual, no antes. */
 export function textLinesFromPdf(items){
  const lines=[];let last=null,breakBefore=false;
@@ -198,15 +229,18 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
    const worker=await getWorker();
    onProgress({stage:"ocr",page:1,pages:1});
    const canvas=await imageToCanvas(file);
+   let oriented=canvas;
    try{
-     const recognized=await recognizeExternalPhoto(worker,canvas,trace);
-     const structured=await spatialExternalTableText(worker,canvas,recognized,{onProgress,signal,trace,weeks,students});
+     const result=await recognizeOrientedExternalPhoto(worker,canvas,trace,signal);
+     oriented=result.canvas;
+     const recognized=result.best;
+     const structured=await spatialExternalTableText(worker,oriented,recognized,{onProgress,signal,trace,weeks,students});
      const pageText=structured||String(recognized?.data?.text||"");
      trace("page.selection",{method:structured?"spatial":"general",text:pageText});
      chunks.push(pageText);
      documents.push({page:1,text:pageText,method:"ocr"});
      ocrText++;
-   }finally{canvas.width=1;canvas.height=1;}
+   }finally{if(oriented!==canvas){oriented.width=1;oriented.height=1;}canvas.width=1;canvas.height=1;}
  }else{
    const pdfjs=await loadPdfJs();
    const loading=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true});

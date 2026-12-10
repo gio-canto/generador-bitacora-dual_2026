@@ -32,6 +32,13 @@ export function spatialHours(value){
  const original=String(value||"").trim();
  if(!original)return "";
  if(/sin labores|suspensi[oó]n de labores|no hubo labores|d[ií]a inh[aá]bil|inasistencia/i.test(original))return original;
+ const entry=[...original.matchAll(/\b(?:entrada|ingreso|inicio)\s*[:\-]?\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?\s*m\.?)?/gi)];
+ const exit=[...original.matchAll(/\b(?:salida|egreso|fin)\s*[:\-]?\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?\s*m\.?)?/gi)];
+ if(entry.length||exit.length){
+   if(entry.length!==1||exit.length!==1)return "";
+   const pair=timesFromExternal(entry[0][0]+"\n"+exit[0][0]);
+   return pair.hours&&!pair.ambiguous?pair.start+"-"+pair.end:"";
+ }
  const clean=original.replace(/(\d)\.(\d{2})/g,"$1:$2").replace(/[\u2013\u2014]/g,"-").replace(/(\d)\s*([ap])\s*\.?\s*m\.?/gi,"$1$2m");
  const rx=new RegExp("^("+timeToken+")\\s*(?:-|\\ba\\b|\\bal\\b)\\s*("+timeToken+")$","i");
  // Ignore surrounding nonnumeric OCR debris only if a complete range is isolated;
@@ -260,8 +267,10 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
    activity=activity.replace(/(?:^|\s)[|]+(?=\s|$)/g," ").trim();
    const note=scheduleNotes.find(value=>["falta","sin_labores","inhabil","evento"].includes(classifyExternalDay(value,{hours:""},value).status));
    if(note&&!activity.includes(note))activity=[activity,note].filter(Boolean).join("\n");
-   rows.push({date:a.date,time,activity,dateSource:a.dateSource||"ocr",requiresReview:!!a.requiresReview});
-   trace("adaptive.jornada",{anchor:a,timeValues,scheduleNotes,time,activity,classification:classifyExternalDay(activity,timesFromExternal(time),activity)});
+   let area=values(3,a.row,a.end).sort((x,y)=>y.length-x.length)[0]||"";
+   if(!area&&a.date&&Array.from({length:a.end-a.row},(_,i)=>a.row+i).some(r=>adaptiveCellHasInk(canvas,cell(3,r))))area=await read(3,a.row,a.end,"text",grid.format==="ruled");
+   rows.push({date:a.date,time,activity,area,dateSource:a.dateSource||"ocr",requiresReview:!!a.requiresReview});
+   trace("adaptive.jornada",{anchor:a,timeValues,scheduleNotes,time,activity,area,classification:classifyExternalDay(activity,timesFromExternal(time),activity)});
  }
  const y=Math.max(0,Math.min(grid.header.y*grid.sy,canvas.height*.55)-5);
  const headerQuad=[{x:0,y:canvas.height*.08},{x:canvas.width,y:canvas.height*.08},{x:canvas.width,y},{x:0,y}];
@@ -271,7 +280,9 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
  }
  const structured=makeExternalTableTranscript({...header,rows});
  const parsed=analyzeExternalDocument(structured,weeks).extracted,baseline=Math.max(0,...texts.map(t=>externalTranscriptQuality(t)));
- trace("adaptive.selection",{structured,rows,recognized:parsed.recognized,baseline,quality:externalTranscriptQuality(structured)});
- // Avoid replacing a stronger general reading by a partial grid.
- return parsed.recognized>=1&&externalTranscriptQuality(structured)>=baseline?structured:null;
+ const exactDates=[...new Set(rows.filter(r=>r.date&&!r.requiresReview&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)).map(r=>r.date))];
+ const geometryPreferred=grid.format!=="ruled"&&exactDates.length>=2&&supported.length===1&&rows.some(r=>r.activity||r.time);
+ trace("adaptive.selection",{structured,rows,recognized:parsed.recognized,baseline,quality:externalTranscriptQuality(structured),geometryPreferred});
+ // A verified printed grid establishes row associations even with incomplete OCR.
+ return parsed.recognized>=1&&(geometryPreferred||externalTranscriptQuality(structured)>=baseline)?structured:null;
 }
