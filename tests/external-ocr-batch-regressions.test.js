@@ -1,6 +1,6 @@
 import {test} from "vitest";
 import assert from "node:assert/strict";
-import {EXTERNAL_MAX_FILES,extractExternalFields,classifyExternalDay,suggestExternalStudent} from "../src/services/external-bitacora.js";
+import {EXTERNAL_MAX_FILES,extractExternalFields,classifyExternalDay,suggestExternalStudent,possibleExternalDuplicate} from "../src/services/external-bitacora.js";
 import {spatialHours} from "../src/services/external-adaptive-ocr.js";
 import {mergeExternalPageText} from "../src/services/external-merge.js";
 
@@ -47,4 +47,12 @@ test("does not infer student from an activity mentioned after the header",()=>{
  const roster=[{id:"1",name:"Persona Ejemplo Prueba"}];
  assert.equal(suggestExternalStudent({text:"BITACORA SEMANAL\n01/12/26\nTrabajé con Persona Ejemplo Prueba"},roster),"");
  assert.equal(suggestExternalStudent({name:"DEL AL UMNO Persona Ejemplo Prueba"},roster),"1");
+});
+
+test("flags same student and week without conflating different weeks or unknown identities",()=>{
+ const item={studentId:"1",weekId:"13"};
+ assert.equal(possibleExternalDuplicate(item,{studentId:"1",weekId:"13"}),true);
+ assert.equal(possibleExternalDuplicate(item,{studentId:"1",weekId:"14"}),false);
+ assert.equal(possibleExternalDuplicate(item,{studentId:"2",weekId:"13"}),false);
+ assert.equal(possibleExternalDuplicate({studentId:"",weekId:"13"},{studentId:"",weekId:"13"}),false);
 });
