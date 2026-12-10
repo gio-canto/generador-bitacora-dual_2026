@@ -18,11 +18,11 @@ const state=()=>({
 const props=()=>({state:state(),onBack:vi.fn(),onReportStudent:vi.fn(),onReportStatistics:vi.fn()});
 
 describe("Datos: subnavegación estable en móvil y escritorio",()=>{
- it("en móvil muestra las siete secciones en una barra horizontal sin drawer flotante",()=>{
+ it("en móvil muestra las ocho secciones en una barra horizontal sin drawer flotante",()=>{
    const {container}=render(<DeliveryStatistics {...props()} mobileView/>);
    const nav=screen.getByRole("navigation",{name:"Secciones de Datos"});
-   const labels=["Resumen","Asistencia","Empresas","Grupos","Alumnos","Hitos","Histórico"];
-   expect(within(nav).getAllByRole("button")).toHaveLength(7);
+   const labels=["Resumen","Asistencia","Faltas generalizadas","Empresas","Grupos","Alumnos","Hitos","Histórico"];
+   expect(within(nav).getAllByRole("button")).toHaveLength(8);
    for(const label of labels)expect(within(nav).getByRole("button",{name:label})).toBeTruthy();
    expect(within(nav).getByRole("button",{name:"Resumen"}).getAttribute("aria-current")).toBe("page");
    expect(container.querySelector(".ds-sidebar")).toBeNull();
@@ -46,13 +46,15 @@ describe("Datos: subnavegación estable en móvil y escritorio",()=>{
    expect(screen.getByLabelText("Especialidad").value).toBe("Programación");
    expect(container.querySelectorAll(".ds-mobile-sections")).toHaveLength(1);
  });
- it("en escritorio conserva sus siete opciones y no muestra la subbarra móvil",()=>{
+ it("en escritorio conserva sus ocho opciones y no muestra la subbarra móvil",()=>{
    const {container}=render(<DeliveryStatistics {...props()} mobileView={false}/>);
    expect(screen.queryByRole("navigation",{name:"Secciones de Datos"})).toBeNull();
    const nav=screen.getByRole("navigation",{name:"Secciones de estadísticas"});
-   expect(within(nav).getAllByRole("button")).toHaveLength(7);
-   fireEvent.click(within(nav).getByRole("button",{name:/^03Empresas$/}));
+   expect(within(nav).getAllByRole("button")).toHaveLength(8);
+   fireEvent.click(within(nav).getByRole("button",{name:/^04Empresas$/}));
    expect(container.querySelector('[data-section="companies"]')).toBeTruthy();
+   fireEvent.click(within(nav).getByRole("button",{name:/^03Faltas generalizadas$/}));
+   expect(screen.getByText("Estadística de inasistencias, independiente del expediente y del Dual Score.")).toBeTruthy();
    expect(container.querySelector(".ds-sidebar-scrim")).toBeNull();
  });
  it("los estilos no posicionan la subbarra móvil fuera de su contenedor ni tapan gráficos",async()=>{

@@ -1,3 +1,4 @@
+import {normalizeAbsenceReview} from "./absence-justifications.js";
 import {normalizeAnnouncement} from "./delivery-announcements.js";
 import companies from "../data/companies.json";
 import { decodeWeekStatistics, encodeWeekStatistics } from "./matrix-statistics.js";
@@ -457,6 +458,7 @@ function normalizeDelivery(value) {
       ? { statistics: { version: value.statistics.version, entries: value.statistics.entries.map((day) => ({
           status: day.status, minutes: day.minutes, reasonCode: day.reasonCode,
           reasonId: clean(day.reasonId, 80),
+          ...normalizeAbsenceReview(day),
           ...(day.status === "evento" && value.statistics.version === 6 ? {
             eventPhase: clean(day.eventPhase, 24),
             eventDiscipline: clean(day.eventDiscipline, 100),
@@ -1013,11 +1015,8 @@ export function saveManualDelivery(week, studentId, status, { statistics = null,
           ...statistics,
           entries:statistics.entries.map((day,index)=>{
             const previous = week.deliveries?.[studentId]?.statistics?.entries?.[index];
-            return previous && previous.status === day.status &&
-              previous.reasonCode === day.reasonCode && previous.reasonReview
-              ? {...day, reasonReview:previous.reasonReview,
-                  reasonReviewedAt:previous.reasonReviewedAt}
-              : day;
+            const same=previous&&previous.status===day.status&&previous.reasonCode===day.reasonCode;
+            return {...day,...normalizeAbsenceReview(same?previous:day),...(same&&previous.reasonReview?{reasonReview:previous.reasonReview,reasonReviewedAt:previous.reasonReviewedAt}:{})};
           }),
         }} : {}),
       },

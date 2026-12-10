@@ -121,7 +121,7 @@ export function interpretStudentDossier(d){
  const parts=["Se recibieron "+d.submitted+" de "+d.due+" bitácoras vencidas ("+pct(d.deliveryRate)+")."];
  parts.push(d.pending?"Hay "+d.pending+" pendiente"+(d.pending===1?"":"s")+".":"No hay entregas vencidas pendientes.");
  if(d.late)parts.push(d.late+" entrega"+(d.late===1?" fue tardía.":"s fueron tardías."));
- parts.push(d.weeksWithStats?"Se registraron "+d.absences+" faltas en "+d.knownDays+" jornadas.":"No hay jornadas capturadas para evaluar la asistencia.");
+ parts.push(d.weeksWithStats?"Se registraron "+d.absences+" incidencias de asistencia en "+d.knownDays+" jornadas.":"No hay jornadas capturadas para evaluar la asistencia.");
  return parts.join(" ");
 }
 function mark(ctx,status,x,y,size=30){
@@ -153,8 +153,8 @@ function summary(canvas,d,img,logo,pages,context){
    ["Puntualidad",pct(d.onTimeRate),d.onTime+" a tiempo · "+d.late+" tarde"],
    ["Pendientes",fmt(d.pending),d.upcoming+" aún en plazo"],
    ["Horas",hrs(d.totalHours),d.weeksWithStats+" semanas con datos"],
-   ["Faltas",fmt(d.absences),d.knownDays+" jornadas registradas"],
-   ["Asistencia",pct(d.attendanceRate),d.workDays+" días con labores"]
+   ["Incidencias",fmt(d.absences),d.knownDays+" jornadas registradas"],
+   ["Asistencia evaluable",pct(d.attendanceRate),d.workDays+" días con labores"]
  ];
  const w=(1142-24)/3;
  cards.forEach(([title,value,sub],i)=>{
@@ -201,7 +201,7 @@ function summary(canvas,d,img,logo,pages,context){
    mark(ctx,key,65+i*229,1510,29);
    txt(ctx,MARKS[key].label,104+i*229,1504,16,C.ink,600,178);
  });
- txt(ctx,"Las semanas sin estadísticas no equivalen a cero faltas.",62,1581,17,C.muted,500,1100);
+ txt(ctx,"Solo se consideran incidencias las faltas no justificadas.",62,1581,17,C.muted,500,1100);
  txt(ctx,"Todas las semanas y sus estados se incluyen en el detalle.",62,1607,17,C.muted,500,1100);
 }
 function details(canvas,d,logo,page,pages,context,rows){
@@ -210,7 +210,7 @@ function details(canvas,d,logo,page,pages,context,rows){
  txt(ctx,d.name+" · "+d.specialty,54,232,18,C.muted,500,1100);
  bar(ctx,"Historial de entregas",293);
  const cols=[60,180,388,648,795,920,1060];
- ["Semana","Periodo","Estado","Horas","Faltas","Labores","Clave"]
+ ["Semana","Periodo","Estado","Horas","Incidencias","Labores","Clave"]
    .forEach((v,i)=>txt(ctx,v,cols[i],336,17,C.ink,700,cols[i+1]?cols[i+1]-cols[i]-8:120));
  rule(ctx,58,352,1129);
  rows.forEach((w,i)=>{
