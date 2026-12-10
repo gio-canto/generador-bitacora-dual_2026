@@ -295,3 +295,108 @@
   .generator-mobile-active .gm-panel,
   .generator-mobile-active .wizard-nav{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none}
 }
+
+/* Guided capture: viewport-sized editor, one stage per screen. */
+.gm-guided-week,.gm-guided-footer,.gm-day-intro,.gm-authority-summary{display:none}
+@media(max-width:760px){
+.generator-mobile-active:has(.shell[data-mobile-view="capture"]){overflow:hidden}
+.generator-mobile-active .shell[data-mobile-view="capture"]{
+  height:100dvh;min-height:0;max-height:100dvh;overflow:hidden;
+  display:flex;flex-direction:column;padding:env(safe-area-inset-top) 10px 0;
+}
+.generator-mobile-active .shell[data-mobile-view="capture"]>.gm-mobile{flex:none}
+.generator-mobile-active .shell[data-mobile-view="capture"] .gm-header{
+  position:relative;top:auto;min-height:52px;padding:5px 8px;background:#f5f9fd;backdrop-filter:none;
+}
+.generator-mobile-active .shell[data-mobile-view="capture"] .gm-logo{height:36px}
+.generator-mobile-active .shell[data-mobile-view="capture"] .gm-avatar-button{width:40px;height:40px}
+.generator-mobile-active .shell[data-mobile-view="capture"] .gm-avatar-art,
+.generator-mobile-active .shell[data-mobile-view="capture"] .gm-avatar-art :is(img,svg){width:30px;height:30px}
+.generator-mobile-active .shell[data-mobile-view="capture"] .gm-bottom-nav{display:none}
+.generator-mobile-active .shell[data-mobile-view="capture"] .workspace{
+  display:flex;flex-direction:column;flex:1;min-height:0;padding:6px 0 0;gap:6px;overflow:hidden;
+}
+.generator-mobile-active .shell[data-mobile-view="capture"] .wizard-nav{display:none}
+.generator-mobile-active .shell[data-mobile-view="capture"] .wizard-main{flex:1;min-height:0;overflow:hidden}
+.generator-mobile-active .shell[data-mobile-view="capture"] .step-panel.active{
+  display:flex;flex-direction:column;height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;animation:none;transform:none;
+}
+.generator-mobile-active .shell[data-mobile-view="capture"] .step-head{padding:16px 15px 9px;flex:none}
+.generator-mobile-active .shell[data-mobile-view="capture"] .step-head h2{font-size:25px;line-height:1.1;margin:5px 0}
+.generator-mobile-active .shell[data-mobile-view="capture"] .step-head p{font-size:12px;margin:5px 0;line-height:1.4}
+.generator-mobile-active .shell[data-mobile-view="capture"] .section{padding:12px 15px;flex:none}
+.generator-mobile-active .shell[data-mobile-view="capture"] .section h3{margin:0 0 10px;font-size:17px}
+.generator-mobile-active .shell[data-mobile-view="capture"] .field{gap:4px;min-width:0}
+.generator-mobile-active .shell[data-mobile-view="capture"] .fields{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.generator-mobile-active .shell[data-mobile-view="capture"] .fields .field:not(.full){grid-column:auto}
+.generator-mobile-active .shell[data-mobile-view="capture"] .fields .full{grid-column:1/-1}
+.generator-mobile-active .shell[data-mobile-view="capture"] :is(input:not([type="checkbox"]),select){min-height:44px;padding:8px 10px;min-width:0;width:100%}
+.generator-mobile-active .shell[data-mobile-view="capture"] .step-actions{display:none!important}
+.generator-mobile-active .gm-guided-footer{
+  display:grid;gap:7px;flex:none;padding:7px 4px calc(9px + env(safe-area-inset-bottom));background:#f5f9fd;
+}
+.generator-mobile-active .gm-guided-progress{display:flex;justify-content:space-between;align-items:center;color:#486b86;font-size:12px;font-weight:700;padding:0 4px}
+.generator-mobile-active .gm-guided-progress button{border:0;background:transparent;color:#35607e;padding:5px 10px;font-weight:700;font-size:13px}
+.generator-mobile-active .gm-guided-buttons{display:flex;gap:9px}
+.generator-mobile-active .gm-guided-buttons .btn{min-height:53px;border-radius:15px;font-size:16px;font-weight:750}
+.generator-mobile-active #gmCaptureNext{flex:1;background:#1c639c;color:white;border-color:#1c639c}
+.generator-mobile-active #gmCaptureBack{flex:0 0 28%}
+.generator-mobile-active #gmCaptureSave{min-height:43px;width:100%}
+.generator-mobile-active .gm-guided-footer [hidden]{display:none!important}
+.generator-mobile-active .gm-guided-week{display:grid;gap:6px;margin-bottom:12px}
+.generator-mobile-active .gm-guided-week label{font-weight:700;font-size:13px}
+.generator-mobile-active .gm-week-area{display:grid;gap:5px;margin-top:8px}
+.generator-mobile-active .gm-week-area small{font-size:11px;color:#5c758b}
+.generator-mobile-active [data-step="2"] .fields.three .field:first-child{grid-column:1/-1}
+.generator-mobile-active [data-step="2"] #weekBtn,
+.generator-mobile-active [data-step="2"] #weekHint,
+.generator-mobile-active [data-step="2"] #generatorMobileDayTabs,
+.generator-mobile-active [data-step="2"] .day-area-week{display:none!important}
+.generator-mobile-active [data-step="2"][data-gm-phase="week"] .section:has(#days),
+.generator-mobile-active [data-step="2"]:not([data-gm-phase="week"]) .section:has(#weekDate),
+.generator-mobile-active [data-step="2"][data-gm-mode="falta"] .gm-week-area,
+.generator-mobile-active [data-step="2"][data-gm-mode="sin_labores"] .gm-week-area,
+.generator-mobile-active [data-step="2"]:not([data-gm-mode="laboral"]) .fields.three .field:not(:first-child),
+.generator-mobile-active [data-step="2"][data-gm-waiting="true"] .gm-guided-week{display:none!important}
+.generator-mobile-active [data-step="2"][data-gm-phase="days"] .step-head,
+.generator-mobile-active [data-step="2"][data-gm-phase="weekly"] .step-head,
+.generator-mobile-active [data-step="2"]:not([data-gm-phase="week"]) .section-title,
+.generator-mobile-active [data-step="2"][data-gm-phase="days"] .weekly-absence,
+.generator-mobile-active [data-step="2"][data-gm-phase="weekly"] :is(.day-card,.weekly-absence-heading,.weekly-absence-options,.weekly-absence-summary,#weeklyAbsenceApply){display:none!important}
+.generator-mobile-active [data-step="2"][data-gm-phase="weekly"] .weekly-absence{margin:0;padding:18px 12px;background:none;border:0}
+.generator-mobile-active [data-step="2"][data-gm-phase="weekly"] .weekly-absence-fields{gap:14px}
+.generator-mobile-active [data-step="2"][data-gm-phase="weekly"] .weekly-absence-fields label{font-size:23px;line-height:1.2;font-weight:760;color:#20384e}
+.generator-mobile-active [data-step="2"][data-gm-phase="weekly"] #weeklyAbsenceCustom{min-height:120px}
+.generator-mobile-active .gm-day-intro{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:11px}
+.generator-mobile-active .gm-day-intro h3{text-transform:capitalize;font-size:23px!important;margin:0!important}
+.generator-mobile-active .gm-day-details{font-size:12px;min-height:38px;white-space:nowrap}
+.generator-mobile-active #days .day-card{padding:12px;margin-top:0;border-radius:15px}
+.generator-mobile-active #days .day-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.generator-mobile-active #days .day-grid>.field:nth-child(2),
+.generator-mobile-active #days .day-grid>.field:nth-child(5){grid-column:1/-1}
+.generator-mobile-active #days .day-grid>.field:first-child,
+.generator-mobile-active #days .day-grid>[data-delete],
+.generator-mobile-active #days .day-card:not([data-gm-details="true"]) .day-grid>.field:nth-child(n+3),
+.generator-mobile-active #days .day-card.nonwork .day-grid>.field:nth-child(n+3),
+.generator-mobile-active #days .day-card.nonwork .gm-day-details{display:none!important}
+.generator-mobile-active #days .day-card textarea[data-key="activity"]{min-height:135px;height:clamp(135px,25dvh,220px);resize:vertical}
+.generator-mobile-active #days .spelling-trigger{min-height:38px;font-size:12px;padding:6px 10px}
+.generator-mobile-active .gm-authority-summary{display:grid;gap:12px;padding:12px 15px}
+.generator-mobile-active .gm-authority-list{display:grid;gap:7px}
+.generator-mobile-active .gm-authority-list>div{display:grid;gap:4px;padding:10px 12px;border:1px solid #dbe7f1;border-radius:12px;background:#f4f8fc}
+.generator-mobile-active .gm-authority-list small{font-size:11px;color:#55718a}
+.generator-mobile-active .gm-authority-list strong{font-size:14px;line-height:1.3}
+.generator-mobile-active [data-step="3"]:not([data-gm-editing="true"])>.section{display:none!important}
+.generator-mobile-active [data-step="3"][data-gm-editing="true"] .gm-authority-list{display:none}
+.generator-mobile-active [data-step="4"] .management-grid{display:none}
+.generator-mobile-active [data-step="4"] .preview-shell{padding:0 7px;flex:none}
+.generator-mobile-active [data-step="4"] .canvas-wrap{padding:5px}
+}
+@media(max-width:760px){
+.generator-mobile-active .shell[data-mobile-view="capture"] .workspace{align-items:stretch}
+.generator-mobile-active .shell[data-mobile-view="capture"] .wizard-main{width:100%}
+}
+@media(max-width:760px){
+.generator-mobile-active:has(.shell[data-mobile-view="capture"]){height:100dvh;min-height:0}
+.generator-mobile-active .gm-day-intro h3{font-size:20px!important;line-height:1.15}
+}

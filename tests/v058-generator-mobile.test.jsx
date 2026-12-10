@@ -106,3 +106,55 @@ describe("v0.58 — generador móvil sin duplicar el escritorio", () => {
     expect(document.querySelector(".site-footer")).toBeTruthy();
   });
 });
+
+describe("Captura guiada móvil", () => {
+  const byId=id=>document.getElementById(id);
+  const step=()=>document.querySelector(".step-panel.active")?.dataset.step;
+  const clickNext=()=>fireEvent.click(byId("gmCaptureNext"));
+  async function startWeek(){
+    localStorage.clear();
+    adaptiveMedia(true);
+    render(<App/>);
+    fireEvent.click(document.querySelector('.gm-bottom-nav [data-gm-nav="capture"]'));
+    clickNext();
+    await waitFor(()=>expect(step()).toBe("1"));
+    fireEvent.input(byId("student"),{target:{value:"Ana María López García"}});
+    fireEvent.change(byId("company"),{target:{value:[...byId("company").options].find(o=>o.value.includes("COCYTIEG")).value}});
+    clickNext();
+    await waitFor(()=>expect(step()).toBe("2"));
+    fireEvent.input(byId("weekDate"),{target:{value:"2026-12-08"}});
+  }
+  it("captura por jornada, comparte área y conserva el texto al regresar",async()=>{
+    await startWeek();
+    fireEvent.input(byId("gmWeekArea"),{target:{value:"Archivo"}});
+    clickNext();
+    await waitFor(()=>expect(document.querySelector('[data-step="2"]').dataset.gmPhase).toBe("days"));
+    expect(document.querySelectorAll("#days > .day-card")).toHaveLength(4);
+    expect([...document.querySelectorAll('[data-key="area"]')].every(x=>x.value==="Archivo")).toBe(true);
+    for(let i=0;i<4;i++){
+      expect(document.querySelector(".gm-selected-day [data-key=activity]").dataset.index).toBe(String(i));
+      fireEvent.input(document.querySelector(".gm-selected-day [data-key=activity]"),{target:{value:"Organicé los documentos del archivo."}});
+      if(i===0){
+        fireEvent.click(byId("gmCaptureBack"));
+        expect(document.querySelector('[data-step="2"]').dataset.gmPhase).toBe("week");
+        clickNext();
+        await waitFor(()=>expect(document.querySelector('[data-step="2"]').dataset.gmPhase).toBe("days"));
+        expect(document.querySelector(".gm-selected-day [data-key=activity]").value).toContain("Organicé");
+      }
+      clickNext();
+      if(i<3) await waitFor(()=>expect(document.querySelector(".gm-selected-day [data-key=activity]").dataset.index).toBe(String(i+1)));
+    }
+    await waitFor(()=>expect(step()).toBe("3"));
+  });
+  it.each([["falta","illness"],["sin_labores","collective_vacation"]])("aplica %s y salta directamente a responsables",async(mode,reason)=>{
+    await startWeek();
+    fireEvent.change(byId("gmWeekMode"),{target:{value:mode}});
+    clickNext();
+    await waitFor(()=>expect(document.querySelector('[data-step="2"]').dataset.gmPhase).toBe("weekly"));
+    expect(byId("weeklyAbsenceFields").hidden).toBe(false);
+    fireEvent.change(byId("weeklyAbsenceReason"),{target:{value:reason}});
+    clickNext();
+    await waitFor(()=>expect(step()).toBe("3"));
+    expect([...document.querySelectorAll('[data-key="status"]')].map(x=>x.value)).toEqual(Array(4).fill(mode));
+  });
+});

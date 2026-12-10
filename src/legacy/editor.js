@@ -950,7 +950,7 @@ export function startEditor() {
           reasonsForStatus(status).map(r=>'<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.label)+'</option>').join("")+
           '<option value="other">Otro motivo</option>';
         custom.value="";update();
-        if(status)reason.focus();
+        if(status&&!document.body.classList.contains("generator-mobile-active"))reason.focus();
       }));
       reason.addEventListener("change",update);custom.addEventListener("input",update);
       apply.addEventListener("click",()=>{
@@ -962,6 +962,7 @@ export function startEditor() {
         const after=buildPageModel();
         if(!after.fits&&(before.fits||after.bottom>before.bottom+.01)){entries=snapshot;notifySpaceLimit();return;}
         renderDays();markDirty();updatePreview();refreshLineLimits();
+        window.dispatchEvent(new Event("bitacora-weekly-journeys-applied"));
       });
     }
 
@@ -1310,11 +1311,11 @@ export function startEditor() {
       );
       refreshLineLimits();
     }
-    async function generateWeek() {
+    async function generateWeek({ mobileArea, mobileNoWork = false, mobileHours = false, preserveExisting = false } = {}) {
       const setup = weekSetup(
         $("#weekDate").value,
-        isWaitingForCompany() ? "10:00" : $("#defaultStart").value,
-        isWaitingForCompany() ? "14:00" : $("#defaultEnd").value,
+        isWaitingForCompany() || mobileNoWork ? "10:00" : $("#defaultStart").value,
+        isWaitingForCompany() || mobileNoWork ? "14:00" : $("#defaultEnd").value,
       );
       const error = $("#weekError");
       error.hidden = !setup.error;
@@ -1326,6 +1327,20 @@ export function startEditor() {
         $("#" + setup.field).setAttribute("aria-invalid", "true");
         $("#" + setup.field).focus();
         return false;
+      }
+      if (preserveExisting && !isWaitingForCompany() &&
+          entries.length === setup.dates.length && setup.dates.every((date,index)=>entries[index]?.date===date)) {
+        if (mobileArea !== undefined || mobileHours) {
+          if (entries.some(e=>e.status==="laboral" && e.activity?.trim() &&
+                ((mobileArea!==undefined && e.area!==mobileArea) || (mobileHours && (e.start!==$("#defaultStart").value || e.end!==$("#defaultEnd").value)))) &&
+              !(await showGuardConfirm("¿Actualizar toda la semana?", "Se reemplazarán los datos individuales de horario o área de las jornadas laborales."))) return false;
+          const snapshot = deepCopy(entries), before = buildPageModel();
+          entries.forEach(e=>{if(e.status==="laboral"){if(mobileArea!==undefined)e.area=mobileArea;if(mobileHours){e.start=$("#defaultStart").value;e.end=$("#defaultEnd").value;}}});
+          const after=buildPageModel();
+          if(!after.fits&&(before.fits||after.bottom>before.bottom+.01)){entries=snapshot;notifySpaceLimit();return false;}
+          renderDays();markDirty();updatePreview();refreshLineLimits();
+        }
+        return true;
       }
       if (
         !isWaitingForCompany() &&
@@ -1343,6 +1358,7 @@ export function startEditor() {
       entries = isWaitingForCompany()
         ? waitingWeekEntries(setup.dates[0])
         : setup.dates.map((date) => blankEntry(date));
+      if (!isWaitingForCompany() && mobileArea !== undefined) entries.forEach(e=>{e.area=mobileArea;});
       waitingAnswer = "";
       $("#weekHint").textContent = isWaitingForCompany()
         ? "Semana registrada. Si no tienes información adicional, puedes continuar a las firmas."
@@ -1368,6 +1384,13 @@ export function startEditor() {
       }
       return true;
     }
+    window.bitacoraMobileWeekInfo = () => ({
+      waiting: isWaitingForCompany(),
+      areas: companies.find(company=>company.name===$("#company").value)?.areas || [],
+      area: entries.length && entries.every(e=>e.date && e.area===entries[0].area) && entries[0].area ? entries[0].area : blankEntry().area || "",
+      dates: entries.map(e=>e.date)
+    });
+    window.bitacoraGenerateMobileWeek = options => generateWeek({...options,preserveExisting:true});
     window.bitacoraPrepareWaitingWeek = async () => {
       if (!isWaitingForCompany()) return true;
       const dates = weekDates($("#weekDate").value);

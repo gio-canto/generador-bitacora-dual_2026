@@ -1,5 +1,11 @@
 # Notas de versión
 
+## 0.70.10 · Captura móvil guiada · 2026-12-09
+
+- Captura móvil por jornada con navegación fija, área y horario semanales, y acceso directo a responsables al registrar faltas o días sin labores en toda la semana.
+- Registro Dual: barras fuera del área desplazable y aviso de faltas dentro del contenido.
+- Conserva la edición de escritorio y los datos existentes.
+
 ## 0.70.9 · Jornadas sin labores · 2026-12-09
 
 - Captura semanal de falta o sin labores en el Generador y Registro Dual, con controles diferenciados y un motivo para las cuatro jornadas.
