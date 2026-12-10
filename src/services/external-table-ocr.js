@@ -1,4 +1,4 @@
-import {adaptiveExternalTableText} from "./external-adaptive-ocr.js";
+import {adaptiveExternalTableText,spatialHours} from "./external-adaptive-ocr.js";
 import {extractExternalFields,dateFromExternal,timesFromExternal,DATE_GLOBAL,classifyExternalDay} from "./external-bitacora.js";
 import {detectFourDayTable,tableCellRect,textFromTableCell,makeExternalTableTranscript} from "./external-table-layout.js";
 
@@ -47,12 +47,13 @@ function validTimeCell(value){
 }
 /** Lee fecha, actividades, horas y área en el orden real de las cuatro celdas. */
 export async function spatialExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
- const grid=detectFourDayTable(canvas);
- trace("table.grid",{grid,width:canvas.width,height:canvas.height});
- if(!grid){
+ const fallback=async()=>{
    try{return await adaptiveExternalTableText(worker,canvas,recognized,{onProgress,signal,trace,weeks,students});}
    catch(error){if(signal?.aborted)throw error;trace("adaptive.error",{message:String(error?.message||error)});return null;}
- }
+ };
+ const grid=detectFourDayTable(canvas);
+ trace("table.grid",{grid,width:canvas.width,height:canvas.height});
+ if(!grid)return fallback();
  const raw=String(recognized?.data?.text||"");
  const full=extractExternalFields(raw);
  const blocks=recognized?.data?.blocks;
@@ -61,7 +62,8 @@ export async function spatialExternalTableText(worker,canvas,recognized,{onProgr
    if(signal?.aborted)throw new Error("Lectura cancelada.");
    onProgress({stage:"table",row:row+1,rows:4});
    let date=textFromTableCell(blocks,grid,0,row);
-   let time=textFromTableCell(blocks,grid,2,row);
+   const rawTime=textFromTableCell(blocks,grid,2,row);
+   let time=spatialHours(rawTime)||rawTime;
    let activity=textFromTableCell(blocks,grid,1,row);
    const area=textFromTableCell(blocks,grid,3,row);
    const original={date,time,activity,area};
@@ -75,7 +77,7 @@ export async function spatialExternalTableText(worker,canvas,recognized,{onProgr
    if(!validTimeCell(time)){
      try{
        const corrected=await readCell(worker,canvas,tableCellRect(grid,2,row),"hours",cellTrace);
-       if(validTimeCell(corrected)||timesFromExternal(corrected).start)time=corrected;
+       if(validTimeCell(spatialHours(corrected)||corrected)||timesFromExternal(corrected).start)time=spatialHours(corrected)||corrected;
      }catch(error){cellTrace("table.cell_error",{message:String(error?.message||error)});if(signal?.aborted)throw error;}
    }
    if(!timesFromExternal(time).hours){
@@ -84,16 +86,16 @@ export async function spatialExternalTableText(worker,canvas,recognized,{onProgr
    rows.push({date:parsedDate(date),time,activity,area});
    cellTrace("table.row",{original,selected:{date,time,activity,area},parsed:rows.at(-1),cells:[0,1,2,3].map(c=>tableCellRect(grid,c,row))});
  }
- if(rows.filter(r=>r.date).length<3){trace("table.rejected",{reason:"insufficient_dates",rows});return null;}
+ if(rows.filter(r=>r.date).length<3){trace("table.rejected",{reason:"insufficient_dates",rows});return fallback();}
  const structured=makeExternalTableTranscript({
    name:full.name,company:full.company,
    weekLabel:(raw.match(/\bsemana\s+\d{1,2}\b/i)||[])[0]||"",
    rows,
  });
  const parsed=extractExternalFields(structured);
- if(parsed.recognized<3){trace("table.rejected",{reason:"insufficient_days",structured});return null;}
+ if(parsed.recognized<3){trace("table.rejected",{reason:"insufficient_days",structured});return fallback();}
  const oldHours=full.days.filter(d=>d.hours).length;
  const newHours=parsed.days.filter(d=>d.hours).length;
  trace("table.selection",{structured,oldHours,newHours,accepted:newHours>=oldHours});
- return newHours>=oldHours?structured:null;
+ return newHours>=oldHours?structured:fallback();
 }
