@@ -33,3 +33,9 @@ describe("Clasificación de jornadas externas",()=>{
    expect(externalDaysToStatistics([ev,ev,ev,ev])).toBeNull();
  });
 });
+
+it("distingue cierres vacacionales de actividades de recursos humanos",()=>{
+  expect(classifyExternalDay("La empresa salió de vacaciones",{hours:""})).toMatchObject({status:"sin_labores",reasonCode:"17"});
+  expect(classifyExternalDay("La empresa no salió de vacaciones",{hours:""}).status).not.toBe("sin_labores");
+  expect(classifyExternalDay("Organización de constancias de vacaciones del personal",{hours:5},"Organización de constancias de vacaciones del personal").status).toBe("laboral");
+});
