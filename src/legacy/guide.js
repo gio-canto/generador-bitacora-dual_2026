@@ -99,7 +99,7 @@ export function startGuide() {
       document.getElementById("wizardBar").style.width = pct + "%";
       document.getElementById("wizardPct").textContent = pct + "%";
       window.dispatchEvent(new CustomEvent("bitacora-step-change", { detail: { step, percent: pct } }));
-      document
+      if (!document.body.classList.contains("generator-mobile-active")) document
         .querySelector(".workspace")
         .scrollIntoView({ behavior: "smooth", block: "start" });
     }
