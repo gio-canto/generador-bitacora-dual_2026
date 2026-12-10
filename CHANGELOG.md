@@ -1,5 +1,10 @@
 # Notas de versión
 
+## 0.70.11 · Revisión móvil de faltas · 2026-12-10
+
+- Revisión visual por caso de faltas y comprobantes, con prioridad, selección de jornadas y aplazamiento sin modificar el registro.
+- Recupera el acabado translúcido Liquid Glass y amplía márgenes laterales; el contenido final queda accesible sobre la barra inferior.
+
 ## 0.70.10 · Captura móvil guiada · 2026-12-09
 
 - Captura móvil por jornada con navegación fija, área y horario semanales, y acceso directo a responsables al registrar faltas o días sin labores en toda la semana.
