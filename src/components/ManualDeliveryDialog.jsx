@@ -1,4 +1,4 @@
-import {weeklyAbsenceDays} from "../services/weekly-absence.js";
+import {weeklyJourneyDays,WEEKLY_JOURNEY_OPTIONS} from "../services/weekly-absence.js";
 import {eventsForSchool,specialEventByCode,EVENT_PHASE_LABELS} from "../services/special-events.js";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -17,7 +17,7 @@ export default function ManualDeliveryDialog({
   const [days, setDays] = useState(() => previous?.statistics ?
     manualDaysFromStatistics(previous.statistics) : blankManualDays());
   const [error, setError] = useState("");
-  const [weeklyAbsence,setWeeklyAbsence]=useState(false);
+  const [weeklyStatus,setWeeklyStatus]=useState("");
   const [weeklyReason,setWeeklyReason]=useState("");
   const panelRef = useRef(null);
   const errorRef = useRef(null);
@@ -43,7 +43,7 @@ export default function ManualDeliveryDialog({
     setError("");
   };
   const applyWeeklyAbsence=()=>{
-    try{setDays(weeklyAbsenceDays(weeklyReason));setWeeklyAbsence(false);setWeeklyReason("");setError("");}
+    try{setDays(weeklyJourneyDays(weeklyStatus,weeklyReason));setWeeklyStatus("");setWeeklyReason("");setError("");}
     catch(error){setError(error.message);}
   };
   const clearDays = () => {
@@ -111,11 +111,34 @@ export default function ManualDeliveryDialog({
               </div>
               {hasCaptured && <button className="btn" type="button" onClick={clearDays}>Limpiar jornadas</button>}
             </div>
-            <div className="weekly-absence">
-              <label className="weekly-absence-check"><input type="checkbox" checked={weeklyAbsence} onChange={e=>setWeeklyAbsence(e.target.checked)} aria-expanded={weeklyAbsence} aria-controls="manual-weekly-absence"/> Faltó toda la semana</label>
-              {days.every(d=>d.status==="falta")&&<small>Las cuatro jornadas están registradas como falta.</small>}
-              {weeklyAbsence&&<div className="weekly-absence-fields" id="manual-weekly-absence"><label htmlFor="manual-weekly-reason">¿Por qué faltó?</label><select id="manual-weekly-reason" value={weeklyReason} onChange={e=>setWeeklyReason(e.target.value)}><option value="">Selecciona el motivo…</option>{reasonsForStatus("falta").map(r=><option key={r.id} value={String(r.code)}>{r.label}</option>)}<option value="63">Otro motivo</option></select><button type="button" className="btn" disabled={!weeklyReason} onClick={applyWeeklyAbsence}>Aplicar a los cuatro días</button></div>}
-            </div>
+            <section className="weekly-absence" aria-label="Captura semanal rápida">
+              <div className="weekly-absence-heading">
+                <strong>Aplicar a toda la semana</strong>
+                <small>Captura las cuatro jornadas con un solo motivo.</small>
+              </div>
+              <div className="weekly-absence-options">
+                {WEEKLY_JOURNEY_OPTIONS.map(option=><button key={option.status} type="button"
+                  className="weekly-absence-option" data-kind={option.icon} aria-label={option.manualTitle}
+                  aria-pressed={weeklyStatus===option.status} aria-expanded={weeklyStatus===option.status}
+                  aria-controls="manual-weekly-absence"
+                  onClick={()=>{setWeeklyStatus(current=>current===option.status?"":option.status);setWeeklyReason("");setError("");}}>
+                  <span className="weekly-absence-icon" aria-hidden="true"/>
+                  <span className="weekly-absence-option-copy"><strong>{option.manualTitle}</strong><small>{option.description}</small></span>
+                  <span className="weekly-absence-indicator" aria-hidden="true"/>
+                </button>)}
+              </div>
+              {WEEKLY_JOURNEY_OPTIONS.filter(option=>days.every(d=>d.status===option.status)).map(option=>
+                <small className="weekly-absence-summary" role="status" key={option.status}>Las cuatro jornadas están registradas como {option.status==="falta"?"falta":"sin labores"}.</small>)}
+              <div className="weekly-absence-fields" id="manual-weekly-absence" hidden={!weeklyStatus}>
+                <label htmlFor="manual-weekly-reason">{WEEKLY_JOURNEY_OPTIONS.find(option=>option.status===weeklyStatus)?.manualQuestion}</label>
+                <div className="weekly-absence-select"><select id="manual-weekly-reason" value={weeklyReason} onChange={e=>setWeeklyReason(e.target.value)}>
+                  <option value="">Selecciona el motivo…</option>
+                  {reasonsForStatus(weeklyStatus).map(r=><option key={r.id} value={String(r.code)}>{r.label}</option>)}
+                  <option value="63">Otro motivo</option>
+                </select></div>
+                <button type="button" className="btn primary" disabled={!weeklyReason} onClick={applyWeeklyAbsence}>Aplicar a los cuatro días</button>
+              </div>
+            </section>
             <div className="delivery-manual-days">
               {MANUAL_DAYS.map((day, index) => (
                 <div className="delivery-manual-day" key={day}>

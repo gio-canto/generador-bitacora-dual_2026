@@ -180,7 +180,8 @@ export function classifyExternalDay(text,times={hours:""},activity="",{school=""
  const hasHours=Number(times?.hours)>0&&!times?.ambiguous;
  const evidence=[];
  const explicitAbsence=/\b(?:no asisti|no pude asistir|no me presente|no acudi|no pude acudir|falte|inasistencia|ausencia del alumno|permiso (?:a|de|para) faltar|dia otorgado con permiso|falta justificada|falta injustificada|no fui a (?:la empresa|trabajar|laborar))\b/.test(key)||/^(?:falta|ausencia)$/.test(key);
- const suspension=/\b(?:empresa cerrada|la empresa (?:cerro|no abrio|suspendio|cancelo)|no abrio la empresa|nos (?:indicaron|pidieron|dijeron) (?:que )?no (?:asistir|asistieramos|ir|fueramos|presentarnos)|nos dieron (?:el dia libre|descanso)|no (?:nos )?asignaron (?:trabajo|actividades)|no habia actividades programadas|no se programaron actividades|sin actividades asignadas)\b/.test(key);
+ const explicitVacationClosure=!hasHours&&/\b(?:la empresa (?:salio|se fue|esta|estuvo|entro) (?:de|en) vacaciones|cierre por vacaciones|cierre vacacional)\b/.test(key)&&classifyReason("sin_labores","motivo "+key)?.id==="collective_vacation";
+ const suspension=explicitVacationClosure||/\b(?:empresa cerrada|la empresa (?:cerro|no abrio|suspendio|cancelo)|no abrio la empresa|nos (?:indicaron|pidieron|dijeron) (?:que )?no (?:asistir|asistieramos|ir|fueramos|presentarnos)|nos dieron (?:el dia libre|descanso)|no (?:nos )?asignaron (?:trabajo|actividades)|no habia actividades programadas|no se programaron actividades|sin actividades asignadas)\b/.test(key);
  const local=/\b(?:en el laboratorio|en la sala|en el area|en el departamento|en el salon)\b/.test(key);
  const internalHoliday=/\b(?:dia festivo de la empresa|festivo interno|descanso de la empresa|descanso del calendario laboral)\b/.test(key);
  const base=inferBasicExternalStatus(source,times,activity);
