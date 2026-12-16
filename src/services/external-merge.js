@@ -44,6 +44,7 @@ function mergeExternalPageTextCore(primary,secondary){
    const newer=second.days[i]||{};
    if(!comparableDates(old.date,newer.date)){conflicts=true;return old;}
    const oldNonwork=nonWork.has(old.status),newNonwork=nonWork.has(newer.status);
+   const eventWithoutWork=old.status==="evento"&&old.eventMode==="sin"||newer.status==="evento"&&newer.eventMode==="sin";
    // Una ausencia explícita tiene prioridad sobre el horario impreso por defecto.
    const selectedStatus=old.status==="evento"||newer.status==="evento"?"evento":newNonwork?newer.status:oldNonwork?old.status:
      (old.status||newer.status||"");
@@ -51,16 +52,17 @@ function mergeExternalPageTextCore(primary,secondary){
      newer.hours&&!newer.needsReview?newer:old;
    const oldActivity=meaningfulActivity(old.activity),
          newActivity=meaningfulActivity(newer.activity);
-   const selectedActivity=selectedStatus==="evento"?(old.status==="evento"?oldActivity:newActivity)||oldActivity||newActivity:newActivity.length>oldActivity.length+10?newActivity:oldActivity||newActivity;
+   const selectedActivity=selectedStatus==="evento"?(old.eventMode==="sin"?oldActivity:newer.eventMode==="sin"?newActivity:old.status==="evento"?oldActivity:newActivity)||oldActivity||newActivity:nonWork.has(selectedStatus)?(newNonwork?newActivity:oldActivity)||oldActivity||newActivity:newActivity.length>oldActivity.length+10?newActivity:oldActivity||newActivity;
    return {
      date:old.date||newer.date||"",
      detected:old.detected||newer.detected,
-     start:nonWork.has(selectedStatus)?"":preferredTime.start,
-     end:nonWork.has(selectedStatus)?"":preferredTime.end,
-     timeBlocks:nonWork.has(selectedStatus)?[]:preferredTime.timeBlocks||[],
+     start:(nonWork.has(selectedStatus)||eventWithoutWork)?"":preferredTime.start,
+     end:(nonWork.has(selectedStatus)||eventWithoutWork)?"":preferredTime.end,
+     timeBlocks:(nonWork.has(selectedStatus)||eventWithoutWork)?[]:preferredTime.timeBlocks||[],
      status:selectedStatus,
      activity:selectedActivity,
      area:old.area||newer.area||"",
+     dateRecovered:old.date&&base.includes(old.date+"\nRevisión OCR: fecha recuperada")||newer.date&&additional.includes(newer.date+"\nRevisión OCR: fecha recuperada"),
    };
  });
  if(conflicts)return externalTranscriptQuality(additional)>externalTranscriptQuality(base)+20?additional:base;
@@ -74,6 +76,7 @@ function mergeExternalPageTextCore(primary,secondary){
  rows.forEach((day,i)=>{
    if(!day.detected)return;
    lines.push(day.date||days[i]);
+   if(day.dateRecovered)lines.push("Revisión OCR: fecha recuperada");
    if(day.timeBlocks?.length>1&&day.timeBlocks.every(block=>block.start&&block.end&&block.hours)){
      lines.push(...day.timeBlocks.map(block=>block.start+"-"+block.end));
    }else if(day.start&&day.end)lines.push("Entrada: "+day.start+"\nSalida: "+day.end);
@@ -87,6 +90,14 @@ function mergeExternalPageTextCore(primary,secondary){
    if(day.area)lines.push("Área: "+day.area);
  });
  const merged=lines.join("\n");
+ // Numeric hours score higher than a printed non-working notice in the generic quality metric.
+ // Do not let that score undo an explicit no-work classification from the same dated row.
+ const mergedDays=extractExternalFields(merged).days;
+ if(rows.some((r,i)=>r.detected&&nonWork.has(r.status)&&mergedDays[i].status===r.status&&
+   (first.days[i].status!==r.status||second.days[i].status!==r.status))&&
+   rows.every((r,i)=>!r.detected||mergedDays[i].detected))return merged;
+ if(rows.some((r,i)=>r.status==="evento"&&(first.days[i].eventMode==="sin"||second.days[i].eventMode==="sin")&&mergedDays[i].eventMode==="sin")&&
+   rows.every((r,i)=>!r.detected||mergedDays[i].detected))return merged;
  return externalTranscriptQuality(merged)>=Math.max(
    externalTranscriptQuality(base),externalTranscriptQuality(additional))
    ?merged:externalTranscriptQuality(additional)>externalTranscriptQuality(base)?additional:base;
