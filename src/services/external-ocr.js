@@ -1,5 +1,6 @@
 import {PDF_SCAN_LIMIT_BYTES,PDF_SCAN_LIMIT_PAGES,scanFileKind} from "./scanned-pdf.js";
 import {EXTERNAL_TEXT_LIMIT,extractExternalFields} from "./external-bitacora.js";
+import {headerFields} from "./external-adaptive-ocr.js";
 import {spatialExternalTableText} from "./external-table-ocr.js";
 import {externalTextNeedsOcr,externalTranscriptQuality,mergeExternalPageText} from "./external-merge.js";
 
@@ -235,7 +236,9 @@ export async function readExternalBitacora(file,{loadPdfJs,getWorker,onProgress=
      oriented=result.canvas;
      const recognized=result.best;
      const structured=await spatialExternalTableText(worker,oriented,recognized,{onProgress,signal,trace,weeks,students});
-     const pageText=structured||String(recognized?.data?.text||"");
+     const selectedText=structured||String(recognized?.data?.text||"");
+     const header=headerFields([selectedText,...(recognized?.passes||[recognized]).map(p=>p?.data?.text||"")],students);
+     const pageText=[header.name?"Nombre del alumno: "+header.name:"",header.company?"Empresa: "+header.company:"",selectedText].filter(Boolean).join("\n");
      trace("page.selection",{method:structured?"spatial":"general",text:pageText});
      chunks.push(pageText);
      documents.push({page:1,text:pageText,method:"ocr"});

@@ -13,6 +13,8 @@ export function spatialDate(value){
  if(long)return dateFromExternal(long[1]+" de "+long[2]+" de "+long[3]);
  const compact=cleaned.replace(/\s/g,"").match(/^(\d{2})(\d{2})(20\d{2}|\d{2})$/);
  if(compact)return dateFromExternal(compact[1]+"/"+compact[2]+"/"+compact[3]);
+ const abbreviated=cleaned.match(/^(ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic)[-/.](\d{1,2})$/i);
+ if(abbreviated){const date=dateFromExternal(abbreviated[0],2000);if(date)return Number(date.slice(8))+"/"+Number(date.slice(5,7));}
  const short=cleaned.match(/^\D*(\d{1,2})[/.-](\d{1,2})\D*$/);
  if(short&&+short[1]>=1&&+short[1]<=31&&+short[2]>=1&&+short[2]<=12)return short[1]+"/"+short[2];
  return "";
@@ -70,19 +72,61 @@ export function spatialHours(value){
  if(paths.length!==1)return "";
  return paths[0].map(p=>fmt(p.start)+"-"+fmt(p.end)).join("\n");
 }
+// Handwritten dates usually occupy only a thin band of a tall printed cell.
+// Crop remaining ink with generous white padding before single-line OCR.
+export function focusDateInk(canvas){
+ const {width:w,height:h}=canvas;
+ if(w<20||h<20)return null;
+ const source=canvas.getContext("2d",{willReadFrequently:true});
+ if(!source)return null;
+ const pixels=source.getImageData(0,0,w,h).data;
+ const counts=new Uint32Array(h);
+ for(let y=0;y<h;y++)for(let x=2;x<w-2;x++)if(pixels[(y*w+x)*4]<145)counts[y]++;
+ // Ignore residual horizontal table rules; select the strongest ink band.
+ const band=Math.max(16,Math.min(h,Math.round(w*.8)));
+ let score=0,best=0,bestY=0;
+ const weight=y=>counts[y]>w*.68?0:counts[y];
+ for(let y=0;y<h;y++){
+   score+=weight(y);if(y>=band)score-=weight(y-band);
+   if(score>best){best=score;bestY=Math.max(0,y-band+1);}
+ }
+ if(best<12)return null;
+ const from=Math.max(0,bestY-8),to=Math.min(h,bestY+band+8);
+ let x0=w,x1=0,y0=h,y1=0;
+ for(let y=from;y<to;y++){
+   if(counts[y]>w*.68)continue;
+   for(let x=2;x<w-2;x++)if(pixels[(y*w+x)*4]<145){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+ }
+ if(x1-x0<8||y1-y0<5)return null;
+ const left=Math.max(0,x0-8),top=Math.max(0,y0-8),right=Math.min(w,x1+9),bottom=Math.min(h,y1+9);
+ const crop=document.createElement("canvas");crop.width=right-left+32;crop.height=bottom-top+32;
+ const ctx=crop.getContext("2d");if(!ctx)return null;
+ ctx.fillStyle="#fff";ctx.fillRect(0,0,crop.width,crop.height);
+ ctx.drawImage(canvas,left,top,right-left,bottom-top,16,16,right-left,bottom-top);
+ return crop;
+}
 async function cropRead(worker,canvas,quad,kind,trace,signal,stripRules=false){
  if(signal?.aborted)throw Error("Lectura cancelada.");
  if(!quad)return "";
- const crop=rectifyAdaptiveCell(canvas,quad,{scale:kind==="date"?3:2,stripRules});
+ const crop=rectifyAdaptiveCell(canvas,quad,{scale:kind==="date"?3:2,stripRules,localContrast:kind==="date"});
  if(!crop)return "";
+ let focused=null;
  try{
-   await worker.setParameters?.({tessedit_pageseg_mode:kind==="date"?"7":"6",tessedit_char_whitelist:kind==="date"?"0123456789/.-":kind==="hours"?"0123456789aApPmM:.,- /":""});
-   const result=await worker.recognize(crop);
-   const text=String(result?.data?.text||"").trim();
+   if(kind==="date")focused=focusDateInk(crop);
+   await worker.setParameters?.({tessedit_pageseg_mode:kind==="date"?(focused?"7":"13"):"6",tessedit_char_whitelist:kind==="date"?"0123456789/.-":kind==="hours"?"0123456789aApPmM:.,- /":""});
+   const result=await worker.recognize(focused||crop);
+   let text=String(result?.data?.text||"").trim();
+   if(kind==="date"&&focused&&!spatialDate(text)){
+     await worker.setParameters?.({tessedit_pageseg_mode:"13"});
+     const retry=await worker.recognize(focused);
+     const alternate=String(retry?.data?.text||"").trim();
+     trace("adaptive.date_focus_retry",{text,alternate});
+     if(spatialDate(alternate)||!text)text=alternate;
+   }
    trace("adaptive.cell_ocr",{kind,quad,text,confidence:result?.data?.confidence??null});
    return text;
  }catch(error){trace("adaptive.cell_error",{kind,message:String(error?.message||error),quad});if(signal?.aborted)throw error;return "";}
- finally{crop.width=1;crop.height=1;try{await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}catch(error){trace("adaptive.parameter_error",{message:String(error?.message||error)});}}
+ finally{if(focused){focused.width=1;focused.height=1;}crop.width=1;crop.height=1;try{await worker.setParameters?.({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});}catch(error){trace("adaptive.parameter_error",{message:String(error?.message||error)});}}
 }
 // Multi-line windows retain handwriting that crosses printed rules.
 async function readRuledWindows(worker,canvas,grid,column,kind,trace,signal){
@@ -146,21 +190,27 @@ function resemblesDate(raw,date){
 }
 export function recoverPrintedDates(rows,weeks=[],trace=()=>{}){
  if(rows.length!==4||rows.some((r,i)=>r.row!==i))return rows;
- const exact=rows.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&dateFromExternal(r.date)===r.date);
+ const exact=rows.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&dateFromExternal(r.date)===r.date&&(!weeks.length||weeks.some(w=>r.date>=w.startDate&&r.date<=w.endDate)));
+ // Preserve support for a new week when no catalog date has been recognized.
+ if(!exact.length&&weeks.length)return recoverPrintedDates(rows,[],trace);
  if(exact.length<2)return rows;
  const starts=[...new Set(exact.map(r=>shiftDate(r.date,-r.row)))];
  if(starts.length!==1||!starts[0]||new Date(starts[0]+"T12:00:00Z").getUTCDay()!==2)return rows;
  const start=starts[0],end=shiftDate(start,3);
  const known=weeks.some(w=>w.startDate===start&&w.endDate===end);
+ if(rows.some(r=>/^\d{4}-/.test(r.date)&&r.date!==shiftDate(start,r.row)&&r.date.slice(4)!==shiftDate(start,r.row).slice(4)))return rows;
  if(exact.length<3&&!known)return rows;
  // Never overwrite a valid reading or manufacture a date from an empty cell.
  // A malformed date must have direct numeric evidence compatible with its expected row.
  return rows.map(r=>{
-   if(r.date)return r;
    const expected=shiftDate(start,r.row);
-   const evidence=(r.rawDates||[]).filter(raw=>resemblesDate(raw,expected));
+   if(r.date===expected)return r;
+   const wrongYear=known&&/^\d{4}-/.test(r.date)&&r.date.slice(4)===expected.slice(4)&&!weeks.some(w=>r.date>=w.startDate&&r.date<=w.endDate);
+   const partial=r.date&&r.date===Number(expected.slice(8))+"/"+Number(expected.slice(5,7));
+   if(r.date&&!wrongYear&&!partial)return r;
+   const evidence=(r.rawDates||[]).filter(raw=>resemblesDate(raw,expected)||wrongYear&&spatialDate(raw)===r.date||partial&&spatialDate(raw)===r.date);
    if(!evidence.length)return r;
-   if((r.rawDates||[]).some(raw=>{const date=spatialDate(raw);return date&&date!==expected;}))return r;
+   if((r.rawDates||[]).some(raw=>{const date=spatialDate(raw);return date&&date!==expected&&!(wrongYear&&date===r.date)&&!(partial&&date===r.date);}))return r;
    trace("adaptive.date_recovered",{row:r.row,date:expected,evidence,anchorDates:exact.map(x=>x.date),weekConfirmed:known,method:"calendar_and_digit_evidence",requiresReview:true});
    return {...r,date:expected,dateSource:"calendar_and_digit_evidence",requiresReview:true};
  });
@@ -178,7 +228,7 @@ function chooseHours(values){
  if(ranked.length)return ranked.length===1||ranked[0].count>ranked[1].count?ranked[0].text:"";
  return candidates.find(t=>/sin labores|suspensi[oó]n|inh[aá]bil|inasistencia/i.test(t))||"";
 }
-function headerFields(texts,students){
+export function headerFields(texts,students){
  const candidates=texts.map(t=>extractExternalFields(t));
  const matched=candidates.map(c=>({c,id:suggestExternalStudent(c,students)})).filter(x=>x.id);
  const ids=[...new Set(matched.map(x=>x.id))];
@@ -187,7 +237,7 @@ function headerFields(texts,students){
  const companies=candidates.filter(c=>c.company).map(c=>resolveExternalCompany(c,students,ids.length===1?ids[0]:""));
  const supported=companies.filter(c=>["exact","alias_or_ocr"].includes(c.method)&&known.has(externalKey(c.company)));
  const catalog=[...new Set(supported.map(c=>c.company))];
- return {name:selected.name||"",company:catalog.length===1?supported.find(c=>c.company===catalog[0]).observed:selected.company||candidates.find(x=>x.company)?.company||""};
+ return {name:ids.length===1?(students.find(s=>s.id===ids[0])?.name||selected.name||""):selected.name||"",company:catalog.length===1?supported.find(c=>c.company===catalog[0]).observed:selected.company||candidates.find(x=>x.company)?.company||""};
 }
 export async function adaptiveExternalTableText(worker,canvas,recognized,{onProgress=()=>{},signal,trace=()=>{},weeks=[],students=[]}={}){
  const grid=detectAdaptiveExternalGrid(canvas,trace);trace("adaptive.grid",{grid});if(!grid)return null;
@@ -278,10 +328,23 @@ export async function adaptiveExternalTableText(worker,canvas,recognized,{onProg
  if(!header.name||!suggestExternalStudent({name:header.name},students)||!["exact","alias_or_ocr"].includes(resolveExternalCompany(header,students).method)){
    const headerText=await cropRead(worker,canvas,headerQuad,"text",trace,signal);Object.assign(header,headerFields([headerText,...texts],students));
  }
- const structured=makeExternalTableTranscript({...header,rows});
+ // Four verified physical rows can be reviewed even if the handwritten dates
+ // are unreadable. Never fill a date from row position alone.
+ const verifiedPrintedRows=grid.format==="printed"&&rows.length===4;
+ if(verifiedPrintedRows){
+   const knownYears=new Set(weeks.flatMap(w=>[w.startDate?.slice(0,4),w.endDate?.slice(0,4)]).filter(Boolean));
+   for(const [i,r] of rows.entries()){
+     if(!r.date)continue;
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||new Date(r.date+"T12:00:00Z").getUTCDay()!==i+2||(knownYears.size&&!knownYears.has(r.date.slice(0,4)))){
+       trace("adaptive.date_requires_review",{row:i,rejectedDate:r.date});
+       r.date="";r.requiresReview=true;
+     }
+   }
+ }
+ const structured=makeExternalTableTranscript({...header,rows,verifiedPrintedRows});
  const parsed=analyzeExternalDocument(structured,weeks).extracted,baseline=Math.max(0,...texts.map(t=>externalTranscriptQuality(t)));
  const exactDates=[...new Set(rows.filter(r=>r.date&&!r.requiresReview&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)).map(r=>r.date))];
- const geometryPreferred=grid.format!=="ruled"&&exactDates.length>=2&&supported.length===1&&rows.some(r=>r.activity||r.time);
+ const geometryPreferred=verifiedPrintedRows&&(exactDates.length>=2&&supported.length===1||rows.filter(r=>r.activity&&r.time).length>=3);
  trace("adaptive.selection",{structured,rows,recognized:parsed.recognized,baseline,quality:externalTranscriptQuality(structured),geometryPreferred});
  // A verified printed grid establishes row associations even with incomplete OCR.
  return parsed.recognized>=1&&(geometryPreferred||externalTranscriptQuality(structured)>=baseline)?structured:null;

@@ -532,5 +532,19 @@
       "no tuvimos tareas asignadas"
     ],
     "priority": 10
+  },
+  {
+    "id": "advisor_issue",
+    "label": "Situación del asesor de la empresa",
+    "text": "No se realizaron labores por una situación relacionada con el asesor de la empresa.",
+    "code": 28,
+    "keywords": [
+      "temas del asesor de la empresa",
+      "temas del asesor",
+      "motivos del asesor",
+      "situacion del asesor",
+      "asuntos del asesor",
+      "problemas del asesor"
+    ]
   }
 ]

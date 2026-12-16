@@ -118,14 +118,15 @@ export function textFromTableCell(blocks,grid,column,row){
  }
  return groups.map(g=>g.words.sort((a,b)=>a.x-b.x).map(w=>w.text).join(" ")).join("\n");
 }
-export function makeExternalTableTranscript({name="",company="",weekLabel="",rows=[]}){
+export function makeExternalTableTranscript({name="",company="",weekLabel="",rows=[],verifiedPrintedRows=false}){
  const lines=[];
  if(name)lines.push("Nombre del alumno: "+name);
  if(company)lines.push("Empresa: "+company);
  if(weekLabel)lines.push(weekLabel);
- for(const row of rows){
-   if(!row.date)continue;
-   lines.push(row.date);
+ for(const [i,row] of rows.entries()){
+   if(!row.date&&!(verifiedPrintedRows&&rows.length===4&&(row.activity||row.time||row.area)))continue;
+   lines.push(row.date||["Martes","Miércoles","Jueves","Viernes"][i]);
+   if(row.requiresReview||!row.date)lines.push(!row.date?"Revisión OCR: fecha ilegible":"Revisión OCR: fecha recuperada");
    if(row.time)lines.push(row.time);
    if(row.activity)lines.push("Actividades: "+row.activity.replace(/\s+/g," ").trim());
    if(row.area)lines.push("Área: "+row.area.replace(/\s+/g," ").trim());
